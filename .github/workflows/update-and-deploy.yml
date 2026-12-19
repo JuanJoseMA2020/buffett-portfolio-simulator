@@ -34,8 +34,10 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if [ ! -f data/portfolio.json ]; then echo "Sin datos nuevos"; exit 0; fi
           git add data/portfolio.json
-          git diff --cached --quiet || git commit -m "data: actualización automática $(date -u +%F)"
+          if git diff --cached --quiet; then echo "Sin cambios"; exit 0; fi
+          git commit -m "data: actualización automática $(date -u +%F)"
           git push
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

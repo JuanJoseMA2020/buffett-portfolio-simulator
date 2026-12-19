@@ -34,8 +34,10 @@ OVERRIDES = ROOT / "data" / "ticker_overrides.json"
 CIK = "0001067983"
 CIK_INT = "1067983"
 # La SEC exige un User-Agent descriptivo. Puedes definir SEC_USER_AGENT como secret del repo.
+# La SEC exige un User-Agent con nombre y correo de contacto (si no, responde 403).
+# Puedes definir SEC_USER_AGENT como secret del repo, p. ej. "TuNombre tu@correo.com".
 SEC_UA = os.environ.get("SEC_USER_AGENT") or (
-    f"buffett-portfolio-simulator/1.0 (+https://github.com/{os.environ.get('GITHUB_REPOSITORY', 'local')})")
+    "BuffettPortfolioSimulator github-actions-bot@users.noreply.github.com")
 BROWSER_UA = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36"
 BENCHMARKS = ["SPY", "BRK-B"]
 FX_CODES = ["COP", "EUR", "MXN", "CLP", "PEN", "ARS", "BRL", "GBP"]
@@ -46,7 +48,7 @@ def log(*a):
 
 
 def http(url, *, ua=SEC_UA, data=None, headers=None, retries=4, timeout=30):
-    h = {"User-Agent": ua, "Accept-Encoding": "identity"}
+    h = {"User-Agent": ua, "Accept-Encoding": "identity", "Accept": "application/json, text/xml, */*"}
     if headers:
         h.update(headers)
     last = None
