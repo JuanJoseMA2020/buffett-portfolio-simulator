@@ -6,12 +6,19 @@ Sitio estático (GitHub Pages) que simula un plan de **ahorro constante (% del i
 Una plataforma personal y simple para tener un frente de inversión con las acciones de Warren Buffett:
 - **Inicio:** cuánto podrías tener (ya con comisiones, giros e impuestos), escenarios bueno, normal y malo, próxima fecha de compra, costos y comparación con comprar solo BRK-B.
 - **Comprar:** cuánto transferir y qué acciones comprar (monto y fracciones). Tiene en cuenta lo que ya tienes. Con un botón lo registras.
+- **Bitácora:** diario de decisiones. Cada compra guarda tu estado de ánimo y tu razón. La página te muestra cómo te fue según cómo te sentías, y suma logros y los movimientos de Buffett.
+- **¿Voy bien?:** plan contra realidad, racha de compras a tiempo, compras saltadas y alertas.
+- **Laboratorio:** crisis, pausas por miedo y ahorro extra, con lo que costaría entrar en pánico.
+- **Metas:** cuánto ahorrar para llegar a una meta, o en cuánto tiempo llegas con el plan actual.
+- **Ingreso pasivo:** dividendos y regla del 4 % frente a tus gastos.
 - **Mi cartera:** tus acciones, ganancia y peso real comparado con el plan, historial de compras y respaldo descargable.
 - **Buffett:** su portafolio actual y qué compró o vendió el último trimestre.
 - **Mi plan:** ingreso, % de ahorro, años, estrategia y frecuencia. Ajustes avanzados opcionales.
 - **Guía:** la app recomendada (Interactive Brokers), cómo empezar, costos e impuestos en Colombia, explicados en simple.
 
-Los datos personales se guardan solo en el navegador (localStorage).
+Incluye un resumen para la declaración de renta (patrimonio al 31 de diciembre y costo fiscal en pesos) y se puede instalar como app (PWA, funciona sin conexión).
+
+Los datos personales se guardan solo en el navegador (localStorage). Al cambiar archivos de la app, sube la versión de `CACHE` en `sw.js`.
 
 ## Datos (APIs públicas)
 El workflow `.github/workflows/update-and-deploy.yml` corre cada día hábil a las 22:23 UTC y ejecuta `scripts/update_data.py`:

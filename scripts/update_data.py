@@ -457,7 +457,7 @@ def main():
         if b not in benchmarks and b in prev_market:
             benchmarks[b] = {**prev_market[b], "stale": True}
             stale.append(b)
-    series = {t: [[d, round(a, 4)] for d, a, _ in px["series"]] for t, px in prices.items()}
+    series = {t: [[d, round(a, 4), round(c, 4)] for d, a, c in px["series"]] for t, px in prices.items()}
     for t in stale:
         if t not in series and t in prev_series:
             series[t] = prev_series[t]

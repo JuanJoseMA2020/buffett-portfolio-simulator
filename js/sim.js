@@ -77,7 +77,8 @@
     let pocket = 0;
     for (let t = 1; t <= months; t++) {
       const income = p.income * Math.pow(1 + p.incomeGrowth, Math.floor((t - 1) / 12));
-      const save = income * p.savingsRate;
+      const paused = p.pauseFrom != null && t >= p.pauseFrom && t < p.pauseFrom + (p.pauseMonths || 0);
+      const save = paused ? 0 : income * p.savingsRate;
       pocket += save;
       const fx = p.fx0 * Math.pow(1 + p.devaluation, t / 12);
       const invest = t % k === 0 || t === months;
@@ -112,8 +113,9 @@
     let divYear = 0;
     for (let t = 1; t <= months; t++) {
       const s = sched[t - 1];
+      const shock = p.shock && p.shock.month === t ? 1 - p.shock.drop : 1;
       for (const a of st) {
-        a.price *= 1 + a.pgM;
+        a.price *= (1 + a.pgM) * shock;
         const gross = a.shares * a.price * a.divM;
         costs.dividendTax += gross * p.withholding;
         divYear += gross * (1 - p.withholding);
@@ -163,7 +165,7 @@
       if (p.initial > 0) { const u = transferNet(p.initial, p.fx0, p).usd; v = u - feeOn(u); }
       byYear[0][k] = v * p.fx0;
       for (let t = 1; t <= months; t++) {
-        v *= Math.exp(m + sigmaM * gaussian(rng));
+        v *= Math.exp(m + sigmaM * gaussian(rng)) * (p.shock && p.shock.month === t ? 1 - p.shock.drop : 1);
         const s = sched[t - 1];
         if (s.investLocal > 0) { const u = transferNet(s.investLocal, s.fx, p).usd; v += Math.max(0, u - feeOn(u)); }
         if (t % 12 === 0 || t === months) {
@@ -232,7 +234,29 @@
     return { points: pts, excluded: weights.filter(a => !usable.includes(a)).map(a => a.ticker) };
   }
 
-  const Sim = { mulberry32, expectedReturn, portfolioSigmaMonthly, orderFee, transferNet, schedule, simulate, monteCarlo, buyPlan, backtest };
+  // ¿Qué % de ahorro hace falta para llegar a la meta (después de costos e impuestos)? null si no alcanza ni con 100 %.
+  function solveSavings(assets, p, goal) {
+    if (!(goal > 0)) return null;
+    const f = r => simulate(assets, { ...p, savingsRate: r }).afterTax;
+    if (f(1) < goal) return null;
+    let lo = 0, hi = 1;
+    for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (f(mid) >= goal) hi = mid; else lo = mid; }
+    return hi;
+  }
+  // ¿En cuántos meses llegas a la meta con el plan actual? (máx. 50 años)
+  function solveMonths(assets, p, goal) {
+    if (!(goal > 0)) return null;
+    for (let y = 1; y <= 50; y++) {
+      const r = simulate(assets, { ...p, years: y });
+      if (r.afterTax >= goal) {
+        for (let m = (y - 1) * 12 + 1; m <= y * 12; m++) if (simulate(assets, { ...p, years: m / 12 }).afterTax >= goal) return m;
+        return y * 12;
+      }
+    }
+    return null;
+  }
+
+  const Sim = { solveSavings, solveMonths, mulberry32, expectedReturn, portfolioSigmaMonthly, orderFee, transferNet, schedule, simulate, monteCarlo, buyPlan, backtest };
   if (typeof module !== "undefined" && module.exports) module.exports = Sim;
   root.Sim = Sim;
 })(typeof window !== "undefined" ? window : globalThis);

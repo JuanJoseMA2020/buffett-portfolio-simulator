@@ -7,6 +7,10 @@
   <title>Frente Buffett · Mi plan de inversión</title>
   <meta name="description" content="Tu plan de ahorro e inversión en las acciones de Warren Buffett: qué comprar, cuánto y cuándo, ya descontando comisiones e impuestos.">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2322d3ee'/%3E%3Cstop offset='1' stop-color='%238b5cf6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Cpath d='M8 22l5-6 4 3 7-9' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
@@ -21,9 +25,12 @@
     <a href="#inicio" data-view="inicio"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Inicio</span></a>
     <a href="#comprar" data-view="comprar"><svg viewBox="0 0 24 24"><path d="M6 6h15l-2 8H8L6 3H3M9 20a1 1 0 1 0 0-.01M18 20a1 1 0 1 0 0-.01"/></svg><span>Comprar</span></a>
     <a href="#cartera" data-view="cartera"><svg viewBox="0 0 24 24"><path d="M3 7h18v13H3zM3 7l2-3h14l2 3M16 13h2"/></svg><span>Mi cartera</span></a>
-    <a href="#buffett" data-view="buffett"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Buffett</span></a>
-    <a href="#plan" data-view="plan"><svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Mi plan</span></a>
-    <a href="#guia" data-view="guia"><svg viewBox="0 0 24 24"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/></svg><span>Guía</span></a>
+    <a href="#bitacora" data-view="bitacora"><svg viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5zM4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5M9 7h7M9 11h5"/></svg><span>Bitácora</span></a>
+    <a href="#buffett" data-view="buffett" class="sec"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Buffett</span></a>
+    <a href="#lab" data-view="lab" class="sec"><svg viewBox="0 0 24 24"><path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3M7.5 14h9"/></svg><span>Laboratorio</span></a>
+    <a href="#plan" data-view="plan" class="sec"><svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Mi plan</span></a>
+    <a href="#guia" data-view="guia" class="sec"><svg viewBox="0 0 24 24"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/></svg><span>Guía</span></a>
+    <a href="#mas" data-view="mas" class="only-mob"><svg viewBox="0 0 24 24"><path d="M5 12h.01M12 12h.01M19 12h.01"/></svg><span>Más</span></a>
     <div class="nav-foot" id="data-chip">Cargando datos…</div>
   </nav>
 
@@ -32,6 +39,7 @@
     <section class="view" id="view-inicio" aria-labelledby="h-inicio">
       <header class="vh"><div><p class="eyebrow">Tu panel</p><h1 id="h-inicio">Hola 👋 así va tu frente Buffett</h1></div></header>
 
+      <div id="alerts" class="alerts"></div>
       <div class="hero card glow">
         <p class="hero-k" id="hero-k">En 8 años podrías tener</p>
         <p class="hero-v grad" id="hero-v">—</p>
@@ -40,6 +48,11 @@
       </div>
 
       <div class="tiles" id="tiles"></div>
+
+      <div class="grid2 even">
+        <article class="card" id="track-card"></article>
+        <article class="card" id="passive-card"></article>
+      </div>
 
       <div class="grid2">
         <article class="card">
@@ -79,7 +92,9 @@
         </div></div>
         <div class="step"><span class="num">3</span><div class="grow">
           <h3>Regístralo aquí</h3>
-          <p class="muted">Así tu cartera queda al día y la próxima compra se ajusta sola.</p>
+          <p class="muted">Así tu cartera queda al día y la próxima compra se ajusta sola. Anota cómo te sientes: dentro de unos años tu bitácora te va a mostrar cómo te fue según tu estado de ánimo.</p>
+          <div class="moods" id="buy-moods" role="radiogroup" aria-label="¿Cómo te sientes?"></div>
+          <textarea id="buy-note" rows="2" maxlength="600" placeholder="¿Por qué compras hoy? (opcional) Ej.: «El mercado cayó y me da miedo, pero sigo el plan»"></textarea>
           <button type="button" class="btn primary" id="btn-bought">✓ Ya compré esto</button>
           <span class="toast" id="bought-toast" hidden>¡Listo! Lo agregamos a tu cartera.</span>
         </div></div>
@@ -121,6 +136,16 @@
         <datalist id="ticker-list"></datalist>
       </article>
       <article class="card">
+        <header class="ch"><h2>Resumen para tu declaración de renta</h2>
+          <div class="inline-ctl"><select id="tax-year" aria-label="Año"></select><button type="button" class="btn ghost sm" id="btn-tax-csv">CSV</button></div>
+        </header>
+        <div class="fields compact">
+          <label>Dólar (TRM) al 31 de diciembre<input id="tax-trm" type="number" step="any" inputmode="decimal"></label>
+        </div>
+        <div id="tax-box"></div>
+        <p class="note">Usa la TRM oficial del 31 de diciembre que publica el Banco de la República. El costo fiscal usa el dólar del día de cada compra (se guarda cuando la registras). Muéstrale este resumen a tu contador. No reemplaza su revisión.</p>
+      </article>
+      <article class="card">
         <header class="ch"><h2>Historial de compras</h2></header>
         <div id="tx-list" class="tx-list"></div>
         <p class="note">Tus datos se guardan solo en este navegador. Descarga un respaldo de vez en cuando, o para pasarlo a otro dispositivo.</p>
@@ -132,6 +157,55 @@
       <header class="vh"><div><p class="eyebrow">Lo que tiene Berkshire Hathaway</p><h1 id="h-buffett">El portafolio de Buffett</h1></div></header>
       <article class="card"><p id="brk-intro" class="lead"></p></article>
       <div class="brk-list" id="brk-list"></div>
+    </section>
+
+    <!-- ======================= BITÁCORA ======================= -->
+    <section class="view" id="view-bitacora" aria-labelledby="h-bitacora" hidden>
+      <header class="vh"><div><p class="eyebrow">Tu diario de inversionista</p><h1 id="h-bitacora">Bitácora</h1></div>
+        <div class="vh-actions"><select id="log-filter" aria-label="Filtrar"><option value="all">Todo</option><option value="buy">Compras</option><option value="note">Notas</option><option value="milestone">Logros</option><option value="buffett">Buffett</option></select></div>
+      </header>
+      <div class="tiles" id="log-tiles"></div>
+      <article class="card" id="insight-card"></article>
+      <article class="card">
+        <h2>¿Qué estás pensando?</h2>
+        <p class="muted" style="margin:4px 0 12px">Escribe sin filtro. Lo que piensas en los días buenos y en los malos es lo más valioso que vas a releer en 8 años.</p>
+        <div class="moods" id="note-moods" role="radiogroup" aria-label="¿Cómo te sientes?"></div>
+        <textarea id="note-text" rows="3" maxlength="1200" placeholder="Ej.: «Las noticias dicen que viene una recesión. Me dan ganas de parar, pero voy a seguir el plan.»"></textarea>
+        <div class="actions" style="margin-top:10px"><button type="button" class="btn primary" id="btn-note">Guardar en mi bitácora</button></div>
+      </article>
+      <div class="timeline" id="timeline"></div>
+    </section>
+
+    <!-- ======================= LABORATORIO ======================= -->
+    <section class="view" id="view-lab" aria-labelledby="h-lab" hidden>
+      <header class="vh"><div><p class="eyebrow">Pruébalo antes de que pase</p><h1 id="h-lab">Laboratorio: ¿y si…?</h1></div></header>
+      <article class="card">
+        <div class="fields">
+          <label class="wide">Viene una crisis y todo cae <b class="out" id="o-drop"></b><input id="lab-drop" type="range" min="0" max="60" step="5" value="40"></label>
+          <label class="wide">¿En qué año? <b class="out" id="o-when"></b><input id="lab-when" type="range" min="1" max="8" step="1" value="3"></label>
+          <label class="wide">Te asustas y dejas de invertir durante <b class="out" id="o-pause"></b><input id="lab-pause" type="range" min="0" max="36" step="3" value="0"></label>
+          <label class="wide">Ahorras más de lo planeado <b class="out" id="o-extra"></b><input id="lab-extra" type="range" min="0" max="20" step="1" value="0"></label>
+        </div>
+      </article>
+      <div class="tiles" id="lab-tiles"></div>
+      <article class="card">
+        <header class="ch"><h2>Tu plan vs. el escenario</h2></header>
+        <div class="chart tall"><canvas id="chart-lab" aria-label="Comparación de escenarios"></canvas></div>
+        <p class="note">Supuesto prudente: después de la caída el mercado sigue creciendo a su ritmo normal, sin rebote extra. En la historia real los rebotes suelen ser más rápidos.</p>
+      </article>
+      <article class="card lesson" id="lab-lesson"></article>
+    </section>
+
+    <!-- ======================= MÁS (móvil) ======================= -->
+    <section class="view" id="view-mas" aria-labelledby="h-mas" hidden>
+      <header class="vh"><div><p class="eyebrow">Más herramientas</p><h1 id="h-mas">Más</h1></div></header>
+      <div class="more-grid">
+        <a class="card more" href="#buffett"><b>📊 Portafolio de Buffett</b><small>Qué tiene y qué movió este trimestre</small></a>
+        <a class="card more" href="#lab"><b>🧪 Laboratorio</b><small>Crisis, pausas y ahorro extra</small></a>
+        <a class="card more" href="#plan"><b>⚙️ Mi plan</b><small>Sueldo, ahorro, metas y estrategia</small></a>
+        <a class="card more" href="#guia"><b>📘 Guía</b><small>App, costos, impuestos y por qué no Yahoo</small></a>
+      </div>
+      <p class="note" id="install-hint">💡 Instálala: en el menú de tu navegador elige «Agregar a pantalla de inicio». Abre como una app y funciona sin internet.</p>
     </section>
 
     <!-- ======================= PLAN ======================= -->
@@ -147,7 +221,9 @@
             <label class="wide">¿Por cuántos años? <b class="out" data-out="years"></b><input name="years" type="range" min="1" max="30" step="1"></label>
             <label>¿Ya tienes algo para empezar? <span class="cur" data-cur></span><input name="initial" type="number" min="0" step="any" inputmode="decimal"></label>
             <label>Mi meta (opcional) <span class="cur" data-cur></span><input name="goal" type="number" min="0" step="any" inputmode="decimal"></label>
+            <label>¿Para qué es? (opcional)<input name="goalName" type="text" maxlength="40" placeholder="Ej.: cuota inicial de mi casa"></label>
           </div>
+          <div id="goal-box" class="goal-box"></div>
         </article>
 
         <article class="card">
@@ -201,6 +277,22 @@
     <!-- ======================= GUÍA ======================= -->
     <section class="view" id="view-guia" aria-labelledby="h-guia" hidden>
       <header class="vh"><div><p class="eyebrow">Lo que necesitas saber</p><h1 id="h-guia">Guía rápida</h1></div></header>
+      <article class="card prose">
+        <h2>¿Por qué esta página y no Yahoo Finance o Google Finance?</h2>
+        <p>Yahoo y Google te muestran <em>precios</em>. Esta página te dice <em>qué hacer con tu plata</em> y te ayuda a no abandonar el plan, que es donde la mayoría de la gente pierde.</p>
+        <div class="vs">
+          <div class="vs-h"></div><div class="vs-h">Frente Buffett</div><div class="vs-h">Yahoo / Google Finance</div>
+          <div>Qué comprar con tus pesos este mes</div><div class="y">✓ Monto exacto, en fracciones</div><div class="n">✗ Te toca calcularlo</div>
+          <div>Resultados en pesos colombianos, ya sin comisiones, giros ni impuestos</div><div class="y">✓ Retención del 30 %, ganancia ocasional, cambio del banco</div><div class="n">✗ En dólares y antes de costos</div>
+          <div>Seguir a Buffett</div><div class="y">✓ Lee el reporte oficial de la SEC y te avisa si movió algo que tú tienes</div><div class="n">~ Puedes ver accionistas, pero sin conectarlo a tu cartera</div>
+          <div>Disciplina</div><div class="y">✓ Calendario, racha de compras y alerta si te saltas una</div><div class="n">✗ No existe</div>
+          <div>Bitácora de decisiones y emociones</div><div class="y">✓ Y te muestra cómo te fue según tu estado de ánimo</div><div class="n">✗ No existe</div>
+          <div>Privacidad</div><div class="y">✓ Sin cuenta, sin anuncios, tus datos no salen de tu dispositivo</div><div class="n">✗ Cuenta de Yahoo/Google, publicidad y seguimiento</div>
+          <div>Resumen para la declaración de renta</div><div class="y">✓ Patrimonio y costo fiscal en pesos</div><div class="n">✗ No existe</div>
+          <div>Precio al segundo, noticias y gráficos de un día</div><div class="n">✗ Datos de cierre diario</div><div class="y">✓ Ahí son mejores</div>
+        </div>
+        <p class="warn">Siendo honestos: si quieres ver el precio minuto a minuto o leer noticias, Yahoo, Google o la app de tu bróker son mejores. Pero para un plan de 8 años mirar el precio cada minuto no ayuda: suele llevar a decisiones malas.</p>
+      </article>
       <article class="card prose">
         <h2>La app recomendada: Interactive Brokers (IBKR)</h2>
         <p>Es uno de los brókers más grandes del mundo, acepta residentes en Colombia y lo regulan las autoridades de EE. UU. Lo elegí por cuatro razones:</p>

@@ -2,10 +2,10 @@
   "use strict";
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
-  const LS_PLAN = "fb.plan.v2", LS_TX = "fb.tx.v1";
+  const LS_PLAN = "fb.plan.v2", LS_TX = "fb.tx.v1", LS_LOG = "fb.log.v1", LS_SEEN = "fb.seen.v1", LS_DISMISS = "fb.dismiss.v1";
   const nextMonth = () => { const d = new Date(); d.setMonth(d.getMonth() + 1); return d.toISOString().slice(0, 7); };
   const DEFAULT_PLAN = {
-    currency: "COP", income: 5000000, savingsPct: 20, years: 8, initial: 0, goal: 0,
+    currency: "COP", income: 5000000, savingsPct: 20, years: 8, initial: 0, goal: 0, goalName: "",
     strategy: "top5", everyMonths: 3, payday: 30, startMonth: nextMonth(),
     incomeGrowth: 5, inflation: 5, devaluation: 3, fx0: null, alpha: 50, anchor: 8,
     wireFee: 25, fxSpread: 1.5, minFee: 0.35, withholding: 30, cgt: 15, rebalance: false,
@@ -30,16 +30,18 @@
   const num = (v, d = 2) => (v == null || !isFinite(v)) ? "—" : v.toLocaleString("es-CO", { maximumFractionDigits: d });
   const title = s => String(s || "").toLowerCase().replace(/\b([a-záéíóúñ])/g, m => m.toUpperCase())
     .replace(/\b(Inc|Corp|Co|Ltd|Plc|Spa|Mtn Be|Cl [abc]|Com|New|Del)\b\.?/gi, "").replace(/\s+/g, " ").trim();
+  const NAMES = { AAPL: "Apple", AXP: "American Express", KO: "Coca-Cola", GOOGL: "Alphabet (Google)", GOOG: "Alphabet (Google)", BAC: "Bank of America", CVX: "Chevron", OXY: "Occidental Petroleum", MCO: "Moody's", CB: "Chubb", KHC: "Kraft Heinz", DAL: "Delta Air Lines", DVA: "DaVita", SIRI: "SiriusXM", LEN: "Lennar", "LEN-B": "Lennar", KR: "Kroger", VRSN: "VeriSign", NYT: "The New York Times", NUE: "Nucor", COF: "Capital One", ALLY: "Ally Financial", M: "Macy's", DHI: "D.R. Horton", NVR: "NVR", LPX: "Louisiana-Pacific", JEF: "Jefferies", LLYVK: "Liberty Live", LLYVA: "Liberty Live", "BRK-B": "Berkshire Hathaway", V: "Visa", MA: "Mastercard", AMZN: "Amazon", UNH: "UnitedHealth", DPZ: "Domino's Pizza", POOL: "Pool Corp", STZ: "Constellation Brands" };
+  const nameOf = (ticker, issuer) => NAMES[ticker] || title(issuer || ticker);
   const fmtDate = d => d.toLocaleDateString("es-CO", { day: "numeric", month: "long", year: "numeric" });
   const today = () => new Date().toISOString().slice(0, 10);
 
   // ---------------------------------------------------------------- navegación
-  const VIEWS = ["inicio", "comprar", "cartera", "buffett", "plan", "guia"];
+  const VIEWS = ["inicio", "comprar", "cartera", "bitacora", "buffett", "lab", "plan", "guia", "mas"];
   function route() {
     const v = (location.hash.replace("#", "") || "inicio").split("?")[0];
     const view = VIEWS.includes(v) ? v : "inicio";
     VIEWS.forEach(x => { $("#view-" + x).hidden = x !== view; });
-    $$(".nav a").forEach(a => a.classList.toggle("on", a.dataset.view === view));
+    $$(".nav a").forEach(a => a.classList.toggle("on", a.dataset.view === view || (a.dataset.view === "mas" && ["buffett", "lab", "plan", "guia"].includes(view))));
     window.scrollTo({ top: 0, behavior: "instant" in window ? "instant" : "auto" });
     render();
   }
@@ -95,7 +97,7 @@
       if (!h.ticker || !h.market || !(h.market.price > 0)) continue;
       const key = h.issuer.toUpperCase().replace(/[^A-Z]/g, "");
       const cur = byName.get(key);
-      if (!cur) byName.set(key, { ticker: h.ticker, name: title(h.issuer), value: h.value_usd, weight: h.weight, market: h.market, change: h.change, change_pct: h.change_pct, also: [] });
+      if (!cur) byName.set(key, { ticker: h.ticker, name: nameOf(h.ticker, h.issuer), value: h.value_usd, weight: h.weight, market: h.market, change: h.change, change_pct: h.change_pct, also: [] });
       else { cur.value += h.value_usd; cur.weight += h.weight; cur.also.push(h.ticker); }
     }
     return [...byName.values()].sort((a, b) => b.value - a.value);
@@ -133,7 +135,7 @@
     const rows = [...map.values()].map(r => {
       const px = priceOf(r.ticker) ?? r.lastPrice;
       const name = DATA?.holdings.find(h => h.ticker === r.ticker)?.issuer || (r.ticker === "BRK-B" ? "Berkshire Hathaway" : r.ticker);
-      return { ...r, price: px, value: r.shares * px, name: title(name) };
+      return { ...r, price: px, value: r.shares * px, name: nameOf(r.ticker, name) };
     }).sort((a, b) => b.value - a.value);
     const value = rows.reduce((s, r) => s + r.value, 0), cost = rows.reduce((s, r) => s + r.cost, 0);
     return { rows, value, cost, tx };
@@ -177,6 +179,9 @@
     if (view === "comprar") renderBuy(R);
     if (view === "cartera") renderPortfolio();
     if (view === "buffett") renderBuffett(R);
+    if (view === "bitacora") renderLog();
+    if (view === "lab") renderLab(R);
+    if (view === "plan") renderGoal(R);
   }
 
   function renderHome(R) {
@@ -199,6 +204,13 @@
       ["Tu cartera hoy", pf.rows.length ? money(pf.value * fx, cur) : "—", pf.rows.length ? `${pf.value >= pf.cost ? "+" : ""}${pct(pf.value / (pf.cost || 1) - 1, 1)} · ${usd(pf.value)}` : "Registra tu primera compra"],
     ];
     if (plan.goal > 0) tiles.push(["Probabilidad de llegar a tu meta", pct(mc.probGoal), `meta ${money(plan.goal, cur)}`]);
+    renderAlerts(R);
+    renderTrack(R);
+    renderPassive(R);
+    if (plan.goal > 0) {
+      const m = Sim.solveMonths(R.assets, p, plan.goal);
+      tiles.splice(4, 1, ["Llegas a tu meta", m ? whenText(m) : "Más de 50 años", `${plan.goalName ? esc(plan.goalName) + " · " : ""}${money(plan.goal, cur)} · prob. ${pct(mc.probGoal)} en ${plan.years} años`]);
+    }
     $("#tiles").innerHTML = tiles.map(([k, v, d]) => `<div class="card tile"><div class="k"><i></i>${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`).join("");
 
     // gráfico
@@ -328,7 +340,7 @@
       <div class="order">
         <div class="tk">${esc(o.ticker)}</div>
         <div class="nm">${esc(o.name || o.ticker)}</div>
-        <div class="sb">≈ ${num(o.shares, 4)} acciones a ${usd(o.price)}</div>
+        <div class="sb">≈ ${num(o.shares, 4)} acciones a ${usd(o.price)}${discountBadge(o.ticker)}</div>
         <div class="amt"><b>${usd(o.amountUsd)}</b><span>≈ ${money(o.amountUsd * p.fx0, cur)} · comisión ${usd(o.feeUsd)}</span></div>
       </div>`).join("");
     $("#btn-bought").disabled = !orders.length;
@@ -359,6 +371,7 @@
       : `<div class="empty">Sin movimientos.</div>`;
     const f = $("#tx-form");
     if (!f.elements.date.value) f.elements.date.value = today();
+    renderTax(pf);
   }
 
   // ---------------------------------------------------------------- buffett
@@ -373,12 +386,334 @@
         <div class="tk">${esc(a.ticker)}</div>
         <div><div class="rk">#${i + 1}${a.also.length ? " · también " + a.also.map(esc).join(", ") : ""}</div><div class="nm"><b>${esc(a.name)}</b></div>${badge(a.change, a.change_pct)}</div>
         <div class="pc">${pct(a.weight, 1)}</div>
-        <div class="meta"><span>Precio ${usd(mk.price)}</span><span>Creció ${mk.cagr_10y != null ? pct(mk.cagr_10y, 1) : mk.cagr_5y != null ? pct(mk.cagr_5y, 1) : "—"} al año${mk.cagr_10y != null ? " (10 años)" : mk.cagr_5y != null ? " (5 años)" : ""}</span><span>Dividendo ${pct(mk.div_yield, 1)}</span></div>
+        <div class="meta"><span>Precio ${usd(mk.price)}</span><span>Creció ${mk.cagr_10y != null ? pct(mk.cagr_10y, 1) : mk.cagr_5y != null ? pct(mk.cagr_5y, 1) : "—"} al año${mk.cagr_10y != null ? " (10 años)" : mk.cagr_5y != null ? " (5 años)" : ""}</span><span>Dividendo ${pct(mk.div_yield, 1)}</span>${discountBadge(a.ticker)}</div>
       </article>`;
     });
     const off = DATA.holdings.filter(h => !h.ticker || !h.market);
     if (off.length) cards.push(`<article class="card brk"><div class="nm" style="grid-column:1/-1"><b>No disponibles para comprar aquí</b><p class="muted" style="margin:6px 0 0">${off.map(h => `${esc(title(h.issuer))} (${pct(h.weight, 1)})`).join(", ")}: no cotizan en una bolsa de EE. UU. o no tenemos su precio.</p></div></article>`);
     $("#brk-list").innerHTML = cards.join("");
+  }
+
+  // ================================================================ v3: funciones nuevas
+  const MOODS = [["calm", "😌", "Tranquilo"], ["doubt", "🤔", "Con dudas"], ["nervous", "😬", "Con miedo"], ["euphoric", "🤑", "Eufórico"]];
+  const moodOf = k => MOODS.find(m => m[0] === k);
+  let buyMood = null, noteMood = null;
+  const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  function moodChips(el, current, onPick) {
+    el.innerHTML = MOODS.map(([k, e, t]) => `<button type="button" class="mood ${current === k ? "on" : ""}" data-m="${k}" role="radio" aria-checked="${current === k}">${e} ${t}</button>`).join("");
+    el.onclick = ev => {
+      const b = ev.target.closest(".mood"); if (!b) return;
+      const was = b.classList.contains("on");
+      $$(".mood", el).forEach(x => { x.classList.remove("on"); x.setAttribute("aria-checked", "false"); });
+      if (!was) { b.classList.add("on"); b.setAttribute("aria-checked", "true"); }
+      onPick(was ? null : b.dataset.m);
+    };
+  }
+  function whenText(months) {
+    const y = Math.floor(months / 12), m = months % 12;
+    const d = new Date(); d.setMonth(d.getMonth() + months);
+    return `${y ? y + (y === 1 ? " año" : " años") : ""}${y && m ? " y " : ""}${m ? m + (m === 1 ? " mes" : " meses") : ""}`.trim() + ` <small class="muted">(${d.toLocaleDateString("es-CO", { month: "short", year: "numeric" })})</small>`;
+  }
+  // precio actual vs. el máximo de los últimos 12 meses (cierres mensuales)
+  function discount(ticker) {
+    const s = DATA?.series?.[ticker];
+    const price = priceOf(ticker);
+    if (!s || s.length < 6 || !price) return null;
+    const closes = s.slice(-12).map(x => x[2] ?? x[1]);
+    const max = Math.max(...closes, price);
+    return price / max - 1;
+  }
+  function discountBadge(t) {
+    const d = discount(t);
+    return d != null && d <= -0.10 ? `<span class="disc" title="Precio actual frente a su máximo de los últimos 12 meses. No es señal de compra por sí solo.">${pct(d)} vs. máx. del año</span>` : "";
+  }
+
+  // ---------------------------------------------------------------- calendario completo y disciplina
+  function scheduledDates(from, to) {
+    const [y, m] = (plan.startMonth || nextMonth()).split("-").map(Number);
+    const k = Math.max(1, plan.everyMonths | 0), out = [];
+    for (let i = 0; i < 1200; i++) {
+      const mm = m - 1 + i * k, last = new Date(y, mm + 1, 0).getDate();
+      const d = new Date(y, mm, Math.min(plan.payday || 1, last) + 1);
+      if (d > to) break;
+      if (d >= from) out.push(d);
+    }
+    return out;
+  }
+  function batches() {
+    const tx = load(LS_TX, []), map = new Map();
+    for (const t of tx) {
+      const key = t.batch || "d" + t.date;
+      const b = map.get(key) || { key, date: t.date, items: [], cost: 0, costLocal: 0, value: 0, fxKnown: true };
+      const px = priceOf(t.ticker) ?? t.price, c = t.shares * t.price + (t.fee || 0);
+      b.items.push(t); b.cost += c; b.value += t.shares * px;
+      b.costLocal += c * (t.fx || simParams().fx0); if (!t.fx) b.fxKnown = false;
+      if (t.date < b.date) b.date = t.date;
+      map.set(key, b);
+    }
+    return [...map.values()].sort((a, b) => a.date.localeCompare(b.date));
+  }
+  function discipline() {
+    const now = new Date(); now.setHours(0, 0, 0, 0);
+    const [sy, sm] = (plan.startMonth || nextMonth()).split("-").map(Number);
+    const start = new Date(sy, sm - 1, 1);
+    const due = scheduledDates(start, now);
+    const bs = batches();
+    const DAY = 864e5;
+    const matched = due.map(d => bs.some(b => { const bd = new Date(b.date + "T00:00:00"); return bd >= new Date(d - 20 * DAY) && bd <= new Date(+d + 30 * DAY); }));
+    // la compra más reciente puede estar "en curso" (aún dentro de su plazo)
+    const lastDue = due.at(-1), grace = lastDue && (now - lastDue) / DAY <= 10 && !matched.at(-1);
+    let streak = 0;
+    for (let i = matched.length - 1 - (grace ? 1 : 0); i >= 0 && matched[i]; i--) streak++;
+    const missed = matched.filter((x, i) => !x && !(grace && i === matched.length - 1)).length;
+    const monthsElapsed = Math.max(0, (now.getFullYear() - sy) * 12 + now.getMonth() - (sm - 1) + 1);
+    return { due, matched, grace, streak, missed, monthsElapsed, start, bs };
+  }
+
+  function renderTrack(R) {
+    const D = discipline(), cur = plan.currency, p = R.p, pf = portfolio();
+    const next = purchaseDates(1)[0];
+    const el = $("#track-card");
+    if (!D.due.length && !D.bs.length) {
+      el.innerHTML = `<h2>¿Voy bien?</h2><div class="status"><span class="dot wait">⏳</span><div><b>Tu plan empieza pronto</b><span class="muted">Primera compra: ${next ? fmtDate(next) : "—"}. Desde ahí te mostramos aquí si vas al día.</span></div></div>`;
+      return;
+    }
+    const monthly = plan.income * plan.savingsPct / 100;
+    const dueCount = D.due.length - (D.grace ? 1 : 0);
+    const expected = plan.initial + monthly * plan.everyMonths * dueCount;
+    const actual = D.bs.reduce((s, b) => s + b.costLocal, 0);
+    const ratio = expected > 0 ? actual / expected : 1;
+    const gap = expected - actual;
+    let cls, icon, head, sub;
+    if (ratio >= 0.95) { cls = "ok"; icon = "✓"; head = ratio > 1.1 ? "¡Vas adelantado!" : "Vas al día"; sub = `Has invertido ${money(actual, cur)} de ${money(expected, cur)} que pedía el plan a esta altura.`; }
+    else if (ratio >= 0.6) { cls = "mid"; icon = "!"; head = "Vas un poco atrás"; sub = `Te faltan ${money(gap, cur)} para ponerte al día. Puedes sumarlos en tu próxima compra.`; }
+    else { cls = "bad"; icon = "!"; head = "Te estás quedando atrás"; sub = `Llevas ${money(actual, cur)} de ${money(expected, cur)}. Lo importante no es el monto sino no parar: retoma en la próxima fecha.`; }
+    const months = dueCount * plan.everyMonths;
+    let planValue = null;
+    if (months >= 1) { const r = Sim.simulate(R.assets, { ...p, years: months / 12 }); planValue = r.yearly.at(-1).valueLocal; }
+    const cells = D.matched.slice(-15).map((ok, i, arr) => `<i class="${ok ? "ok" : (D.grace && i === arr.length - 1 ? "next" : "miss")}" title="${D.due[D.due.length - arr.length + i].toLocaleDateString("es-CO")}"></i>`).join("") + `<i class="next" title="Próxima"></i>`;
+    el.innerHTML = `<h2>¿Voy bien?</h2>
+      <div class="status"><span class="dot ${cls}">${icon}</span><div><b>${head}</b><span class="muted">${sub}</span></div></div>
+      <div class="rows">
+        <div class="row"><span>🔥 Racha de compras a tiempo</span><span class="r">${D.streak} ${D.streak === 1 ? "compra" : "compras"}</span></div>
+        <div class="row"><span>Compras que te saltaste</span><span class="r ${D.missed ? "neg" : ""}">${D.missed}</span></div>
+        ${planValue != null ? `<div class="row"><span>Tu cartera vale / el plan esperaba</span><span class="r">${money(pf.value * p.fx0, cur)} / ${money(planValue, cur)}</span></div>` : ""}
+      </div>
+      <div class="streak" aria-label="Historial de compras programadas">${cells}</div>`;
+  }
+
+  function renderPassive(R) {
+    const p = R.p, cur = plan.currency, pf = portfolio();
+    const nowMonthly = pf.rows.reduce((s, r) => {
+      const h = DATA.holdings.find(x => x.ticker === r.ticker && x.market) || (r.ticker === "BRK-B" ? { market: DATA.benchmarks["BRK-B"] } : null);
+      return s + r.value * ((h && h.market.div_yield) || 0);
+    }, 0) * (1 - p.withholding) / 12 * p.fx0;
+    const endMonthly = R.det.dividendsYearEndLocal / 12;
+    const lastIncome = R.det.yearly.at(-1).income || plan.income;
+    const expenses = lastIncome * (1 - plan.savingsPct / 100);
+    const cover = expenses > 0 ? endMonthly / expenses : 0;
+    // la regla del 4 %: lo que podrías retirar cada mes sin acabarte el capital (referencia histórica)
+    const swr = R.det.afterTax * 0.04 / 12;
+    const coverSwr = expenses > 0 ? swr / expenses : 0;
+    $("#passive-card").innerHTML = `<h2>Tu ingreso pasivo</h2>
+      <div class="passive">
+        <div class="ring" style="--p:${Math.min(100, coverSwr * 100).toFixed(0)}"><span>${pct(Math.min(coverSwr, 9.99))}</span></div>
+        <div><p style="margin:0">Al final del plan podrías retirar unos <b>${money(swr, cur)} al mes</b> sin acabarte el capital (regla del 4 %). Eso cubre el <b>${pct(coverSwr)}</b> de tus gastos de ese momento.</p></div>
+      </div>
+      <div class="rows" style="margin-top:12px">
+        <div class="row"><span>Dividendos que te pagan hoy</span><span class="r">${money(nowMonthly, cur)}/mes</span></div>
+        <div class="row"><span>Dividendos al final del plan</span><span class="r">${money(endMonthly, cur)}/mes</span></div>
+      </div>
+      <p class="note">${plan.strategy === "brk" ? "BRK-B no paga dividendos: Buffett reinvierte todo por ti, por eso tu ingreso pasivo sale de vender una parte pequeña cada año." : `Los dividendos ya vienen sin el ${pct(p.withholding)} que retiene EE. UU. Cubren el ${pct(cover)} de tus gastos.`} La regla del 4 % es una referencia histórica, no una garantía.</p>`;
+  }
+
+  function renderAlerts(R) {
+    const out = [], dismissed = new Set(load(LS_DISMISS, [])), seen = load(LS_SEEN, {});
+    const f = DATA.filing, owned = new Set(portfolio().rows.map(r => r.ticker));
+    if (!seen.filing) { seen.filing = f.accession; save(LS_SEEN, seen); } // primera visita: nada que avisar
+    if (seen.filing !== f.accession) out.push({ id: "f-" + f.accession, cls: "info", ic: "📰", html: `<b>Buffett publicó un reporte nuevo</b> (trimestre al ${esc(f.report_date)}). Mira qué movió en <a href="#buffett">Buffett</a>.` });
+    for (const h of DATA.holdings) {
+      if (!h.ticker || !owned.has(h.ticker) || !h.change || h.change === "SIN CAMBIO") continue;
+      const v = h.change === "AUMENTÓ" ? `compró más ${esc(h.ticker)}` : h.change === "REDUJO" ? `vendió parte de su ${esc(h.ticker)}${h.change_pct ? ` (${pct(Math.abs(h.change_pct))})` : ""}` : `empezó a comprar ${esc(h.ticker)}`;
+      out.push({ id: `c-${f.accession}-${h.ticker}`, cls: h.change === "REDUJO" ? "warn" : "good", ic: h.change === "REDUJO" ? "📉" : "📈", html: `<b>Buffett ${v}</b>, que tú tienes. No hace falta copiarlo de inmediato: él maneja miles de millones y a veces vende por impuestos o tamaño.` });
+    }
+    for (const e of DATA.exited || []) {
+      const t = (DATA.holdings.find(h => h.cusip === e.cusip) || {}).ticker;
+      if (t && owned.has(t)) out.push({ id: `x-${f.accession}-${t}`, cls: "warn", ic: "🚪", html: `<b>Buffett vendió toda su posición en ${esc(e.issuer)}</b>, que tú tienes. Revisa si sigue en tu plan.` });
+    }
+    const D = discipline(), next = purchaseDates(1)[0];
+    if (D.grace) out.push({ id: "due-" + D.due.at(-1).toISOString().slice(0, 10), cls: "info", ic: "🛒", html: `<b>Te toca comprar</b> (fecha: ${fmtDate(D.due.at(-1))}). <a href="#comprar">Ver qué comprar →</a>` });
+    else if (next && (next - new Date()) / 864e5 <= 5) out.push({ id: "soon-" + next.toISOString().slice(0, 10), cls: "info", ic: "⏰", html: `Tu próxima compra es el <b>${fmtDate(next)}</b>. Ten lista la transferencia.` });
+    const age = (Date.now() - new Date(DATA.updated_at)) / 864e5;
+    if (age > 4) out.push({ id: "stale-" + DATA.updated_at.slice(0, 10), cls: "warn", ic: "⚠️", html: `Los precios tienen ${Math.floor(age)} días. Puede que la actualización automática esté fallando.` });
+    const show = out.filter(a => !dismissed.has(a.id));
+    $("#alerts").innerHTML = show.map(a => `<div class="alert ${a.cls}"><span class="ic">${a.ic}</span><div>${a.html}</div><button class="x" data-dismiss="${esc(a.id)}" aria-label="Cerrar aviso">✕</button></div>`).join("");
+  }
+
+  // ---------------------------------------------------------------- metas
+  function renderGoal(R) {
+    const box = $("#goal-box"), cur = plan.currency;
+    if (!(plan.goal > 0)) { box.innerHTML = ""; return; }
+    const m = Sim.solveMonths(R.assets, R.p, plan.goal);
+    const r = Sim.solveSavings(R.assets, R.p, plan.goal);
+    const name = plan.goalName ? `«${esc(plan.goalName)}»` : "tu meta";
+    box.innerHTML = `<p>🎯 Con tu plan actual llegas a ${name} (${money(plan.goal, cur)}, después de costos e impuestos) en <b>${m ? whenText(m) : "más de 50 años"}</b>.</p>
+      <p>Para lograrlo en <b>${plan.years} años</b> tendrías que invertir ${r == null ? "<b>más del 100 % de tu ingreso</b>: sube los años o baja la meta" : `el <b>${pct(r, 1)}</b> de tu ingreso (${money(plan.income * r, cur)} al mes${r > plan.savingsPct / 100 ? `, ${money(plan.income * (r - plan.savingsPct / 100), cur)} más que hoy` : ", ya lo cumples"})`}.</p>`;
+  }
+
+  // ---------------------------------------------------------------- bitácora
+  function renderLog() {
+    const cur = plan.currency, fxNow = simParams().fx0, log = load(LS_LOG, []), bs = batches(), filter = $("#log-filter").value;
+    const byBatch = new Map(log.filter(e => e.kind === "buy" && e.batch).map(e => [e.batch, e]));
+    const events = [];
+    for (const b of bs) {
+      const e = byBatch.get(b.key), ret = b.cost ? b.value / b.cost - 1 : 0;
+      events.push({ kind: "buy", date: b.date, b, e, ret });
+    }
+    log.filter(e => e.kind === "note").forEach(e => events.push({ kind: "note", date: e.date.slice(0, 10), e }));
+    // logros
+    let cum = 0, n = 0;
+    const thresholds = [100, 1000, 5000, 10000, 25000, 50000, 100000, 250000, 500000, 1e6];
+    let ti = 0;
+    for (const b of bs) {
+      n++; cum += b.cost;
+      if (n === 1) events.push({ kind: "milestone", date: b.date, title: "🚀 Tu primera compra", text: "El paso más difícil ya está hecho. A partir de aquí el trabajo lo hace el tiempo." });
+      if ([5, 10, 25, 50, 100].includes(n)) events.push({ kind: "milestone", date: b.date, title: `🏅 ${n} compras`, text: "La constancia le gana a la inteligencia en la inversión de largo plazo." });
+      while (ti < thresholds.length && cum >= thresholds[ti]) { events.push({ kind: "milestone", date: b.date, title: `💎 Pasaste ${usd(thresholds[ti], 0)} invertidos`, text: `≈ ${money(thresholds[ti] * fxNow, cur)} al dólar de hoy.` }); ti++; }
+    }
+    // Buffett
+    const f = DATA.filing, owned = new Set(portfolio().rows.map(r => r.ticker));
+    const moves = DATA.holdings.filter(h => h.ticker && h.change && h.change !== "SIN CAMBIO").sort((a, b) => (owned.has(b.ticker) - owned.has(a.ticker)) || b.weight - a.weight).slice(0, 6);
+    if (moves.length) events.push({ kind: "buffett", date: f.filing_date, title: `📰 Reporte de Buffett (trimestre al ${f.report_date})`, text: moves.map(h => `${h.change === "AUMENTÓ" ? "▲ Compró más" : h.change === "REDUJO" ? "▼ Vendió parte de" : "★ Nueva:"} ${nameOf(h.ticker, h.issuer)} (${h.ticker})${owned.has(h.ticker) ? " · la tienes" : ""}`).join("\n") });
+    events.sort((a, b) => b.date.localeCompare(a.date) || (a.kind === "milestone") - (b.kind === "milestone"));
+
+    // tarjetas resumen
+    const first = bs[0], days = first ? Math.max(0, Math.floor((Date.now() - new Date(first.date + "T00:00:00")) / 864e5)) : 0;
+    const D = discipline(), notes = log.filter(e => e.kind === "note").length;
+    $("#log-tiles").innerHTML = [
+      ["Días invirtiendo", first ? num(days, 0) : "0", first ? `desde ${fmtDate(new Date(first.date + "T00:00:00"))}` : "tu historia empieza con la primera compra"],
+      ["Compras", String(bs.length), `${D.streak} seguidas a tiempo 🔥`],
+      ["Notas escritas", String(notes), notes ? "sigue así" : "escribe la primera abajo"],
+    ].map(([k, v, d]) => `<div class="card tile"><div class="k"><i></i>${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`).join("");
+
+    // lección por estado de ánimo
+    const groups = {};
+    events.filter(e => e.kind === "buy" && e.e && e.e.mood).forEach(e => { (groups[e.e.mood] ||= []).push(e.ret); });
+    const keys = Object.keys(groups);
+    let insight;
+    if (keys.length >= 2) {
+      const avg = k => groups[k].reduce((s, x) => s + x, 0) / groups[k].length;
+      const rows = keys.map(k => [k, avg(k), groups[k].length]).sort((a, b) => b[1] - a[1]);
+      const best = moodOf(rows[0][0]), worst = moodOf(rows.at(-1)[0]);
+      insight = `<h2>🧠 Lo que dice tu bitácora</h2>
+        <div class="rows">${rows.map(([k, a, n]) => `<div class="row"><span>${moodOf(k)[1]} Compras ${moodOf(k)[2].toLowerCase()} <small class="muted">(${n})</small></span><span class="r ${a >= 0 ? "pos" : "neg"}">${a >= 0 ? "+" : ""}${pct(a, 1)}</span></div>`).join("")}</div>
+        <p class="note">Hasta hoy, tus compras ${best[2].toLowerCase() === "con miedo" ? "<b>con miedo</b>" : "estando <b>" + best[2].toLowerCase() + "</b>"} rinden más que las que hiciste ${worst[2].toLowerCase() === "con miedo" ? "con miedo" : "estando " + worst[2].toLowerCase()}. ${rows[0][0] === "nervous" || rows[0][0] === "doubt" ? "Es lo típico: los mejores momentos para comprar casi nunca se sienten bien." : rows.at(-1)[0] === "euphoric" ? "Ojo con la euforia: suele llegar cuando los precios ya están altos." : "Sigue registrando para que el patrón sea más claro."}</p>`;
+    } else {
+      insight = `<h2>🧠 Lo que dice tu bitácora</h2><p class="muted" style="margin:0">Cuando registres compras con distintos estados de ánimo (😌 😬 🤑), aquí vas a ver cuáles te han rendido más. Casi siempre las que se hacen con miedo terminan siendo las mejores. Tu propia historia te lo va a demostrar.</p>`;
+    }
+    $("#insight-card").innerHTML = insight;
+
+    const shown = events.filter(e => filter === "all" || e.kind === filter);
+    $("#timeline").innerHTML = shown.length ? shown.map(ev => {
+      const d = new Date(ev.date + "T00:00:00").toLocaleDateString("es-CO", { day: "numeric", month: "short", year: "numeric" });
+      if (ev.kind === "buy") {
+        const b = ev.b, m = ev.e && moodOf(ev.e.mood);
+        return `<div class="ev buy"><div class="card">
+          <div class="ev-h"><span class="ev-d">${d}</span>${m ? `<span class="pill">${m[1]} ${m[2]}</span>` : ""}</div>
+          <div class="ev-t">Compraste ${b.items.map(t => esc(t.ticker)).join(", ")} por ${usd(b.cost)}</div>
+          <div class="ev-b">${money(b.costLocal, cur)}${b.fxKnown ? "" : " (aprox.)"} · ${b.items.length} ${b.items.length === 1 ? "orden" : "órdenes"}</div>
+          ${ev.e && ev.e.text ? `<div class="ev-q">«${esc(ev.e.text)}»</div>` : ""}
+          <div class="ev-f"><span class="muted">Desde entonces</span><span class="pill ${ev.ret >= 0 ? "pos" : "neg"}">${ev.ret >= 0 ? "+" : ""}${pct(ev.ret, 1)} · hoy vale ${usd(b.value)}</span></div>
+        </div></div>`;
+      }
+      if (ev.kind === "note") {
+        const m = moodOf(ev.e.mood);
+        return `<div class="ev note"><div class="card">
+          <div class="ev-h"><span class="ev-d">${d}</span>${m ? `<span class="pill">${m[1]} ${m[2]}</span>` : ""}</div>
+          <div class="ev-q" style="margin-top:6px">«${esc(ev.e.text)}»</div>
+          <div class="ev-f"><span class="muted">Nota personal</span><button class="x" data-del-log="${esc(ev.e.id)}" aria-label="Borrar nota">✕</button></div>
+        </div></div>`;
+      }
+      return `<div class="ev ${ev.kind}"><div class="card"><div class="ev-h"><span class="ev-d">${d}</span></div><div class="ev-t">${esc(ev.title)}</div><div class="ev-b">${esc(ev.text)}</div></div></div>`;
+    }).join("") : `<div class="card empty">Tu bitácora está vacía. Registra tu primera compra o escribe una nota.</div>`;
+  }
+
+  // ---------------------------------------------------------------- laboratorio
+  function renderLab(R) {
+    const cur = plan.currency, p = R.p;
+    const when = $("#lab-when"); when.max = String(plan.years); if (+when.value > plan.years) when.value = String(Math.max(1, Math.ceil(plan.years / 2)));
+    const drop = +$("#lab-drop").value / 100, y = +when.value, pause = +$("#lab-pause").value, extra = +$("#lab-extra").value / 100;
+    $("#o-drop").textContent = `${pct(drop)}`; $("#o-when").textContent = `año ${y}`;
+    $("#o-pause").textContent = pause ? `${pause} meses` : "nada (sigues comprando)"; $("#o-extra").textContent = `+${pct(extra)} de tu ingreso`;
+    const month = (y - 1) * 12 + 6;
+    const scen = { ...p, savingsRate: Math.min(1, p.savingsRate + extra), shock: drop > 0 ? { month, drop } : null, pauseFrom: pause ? month + 1 : null, pauseMonths: pause };
+    const base = R.det, sc = Sim.simulate(R.assets, scen);
+    const keep = Sim.simulate(R.assets, { ...p, shock: drop > 0 ? { month, drop } : null });
+    const panic = Sim.simulate(R.assets, { ...p, shock: drop > 0 ? { month, drop } : null, pauseFrom: month + 1, pauseMonths: Math.max(pause, 12) });
+    const diff = sc.afterTax - base.afterTax;
+    $("#lab-tiles").innerHTML = [
+      ["Con tu plan", money(base.afterTax, cur), "sin sorpresas"],
+      ["Con este escenario", money(sc.afterTax, cur), `metiste ${money(sc.contributed, cur)}`],
+      ["Diferencia", `<span class="${diff >= 0 ? "pos" : "neg"}">${diff >= 0 ? "+" : ""}${money(diff, cur)}</span>`, `${diff >= 0 ? "+" : ""}${pct(diff / (base.afterTax || 1), 1)}`],
+    ].map(([k, v, d]) => `<div class="card tile"><div class="k"><i></i>${k}</div><div class="v">${v}</div><div class="d">${d}</div></div>`).join("");
+    const txt = cssVar("--text-2"), grid = "rgba(255,255,255,0.06)";
+    draw("chart-lab", {
+      type: "line",
+      data: {
+        labels: base.yearly.map(r => r.year === 0 ? "Hoy" : `Año ${r.year}`),
+        datasets: [
+          { label: "Tu plan", data: base.yearly.map(r => r.afterTaxLocal), borderColor: cssVar("--series-1"), backgroundColor: cssVar("--series-1"), borderWidth: 2.5, pointRadius: 2, tension: 0.25 },
+          { label: "Escenario", data: sc.yearly.map(r => r.afterTaxLocal), borderColor: cssVar("--series-2"), backgroundColor: cssVar("--series-2"), borderWidth: 2.5, pointRadius: 2, tension: 0.25 },
+          { label: "Lo que metes (escenario)", data: sc.yearly.map(r => r.contribLocal), borderColor: txt, backgroundColor: txt, borderDash: [5, 5], borderWidth: 1.5, pointRadius: 0 },
+        ],
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false, animation: { duration: 300 }, interaction: { mode: "index", intersect: false },
+        plugins: { legend: { labels: { color: txt, usePointStyle: true, boxWidth: 8 } }, tooltip: { backgroundColor: "rgba(10,15,31,.95)", callbacks: { label: c => ` ${c.dataset.label}: ${money(c.parsed.y, cur)}` } } },
+        scales: { x: { ticks: { color: txt }, grid: { display: false } }, y: { ticks: { color: txt, callback: v => shortMoney(v, cur) }, grid: { color: grid }, border: { display: false } } },
+      },
+    });
+    const panicCost = keep.afterTax - panic.afterTax;
+    $("#lab-lesson").innerHTML = drop > 0 ? `<h2>💡 La lección</h2>
+      <p>Si llega una caída del ${pct(drop)} en el año ${y} y <b>sigues comprando</b>, terminarías con ${money(keep.afterTax, cur)}.</p>
+      <p>Si te asustas y paras ${Math.max(pause, 12)} meses, terminarías con ${money(panic.afterTax, cur)}. <b>El miedo te costaría ${money(panicCost, cur)}</b>, y eso suponiendo que el mercado no rebota más rápido de lo normal.</p>
+      <p>En una caída compras las mismas empresas más baratas. Buffett lo dice así: <i>«sé temeroso cuando otros son codiciosos y codicioso cuando otros son temerosos»</i>.</p>`
+      : `<h2>💡 La lección</h2><p>Sube el control de la crisis para ver qué pasaría y cuánto te costaría entrar en pánico.</p>`;
+  }
+
+  // ---------------------------------------------------------------- resumen para la declaración
+  function renderTax(pf) {
+    const sel = $("#tax-year"), tx = pf.tx, cur = plan.currency;
+    const nowY = new Date().getFullYear();
+    const years = [...new Set([...tx.map(t => +t.date.slice(0, 4)), nowY])].filter(Boolean).sort((a, b) => b - a);
+    const prev = +sel.value;
+    sel.innerHTML = years.map(y => `<option value="${y}">${y}</option>`).join("");
+    sel.value = String(years.includes(prev) ? prev : years.includes(nowY - 1) && new Date().getMonth() < 6 ? nowY - 1 : years[0]);
+    const Y = +sel.value, trmInp = $("#tax-trm");
+    if (!trmInp.dataset.touched) trmInp.value = Math.round(simParams().fx0 * 100) / 100;
+    const trm = parseFloat(trmInp.value) || simParams().fx0;
+    const cut = `${Y}-12-31`, map = new Map();
+    for (const t of tx) {
+      if (t.date > cut) continue;
+      const r = map.get(t.ticker) || { ticker: t.ticker, shares: 0, cost: 0, approx: false };
+      r.shares += t.shares; r.cost += (t.shares * t.price + (t.fee || 0)) * (t.fx || simParams().fx0); if (!t.fx) r.approx = true;
+      map.set(t.ticker, r);
+    }
+    const rows = [...map.values()].map(r => {
+      const s = DATA.series?.[r.ticker] || [], pt = s.find(x => x[0] === `${Y}-12`);
+      let price, flag = "";
+      const yearOpen = today() < `${Y}-12-31`;
+      if (pt && !yearOpen) { price = pt[2] ?? pt[1]; if (pt[2] == null) flag = "≈"; }
+      else { price = priceOf(r.ticker) ?? 0; flag = "hoy"; }
+      return { ...r, price, flag, usd: r.shares * price };
+    });
+    const tU = rows.reduce((s, r) => s + r.usd, 0), tC = rows.reduce((s, r) => s + r.cost, 0);
+    $("#tax-box").innerHTML = rows.length ? `<div class="scroll-x"><table class="tbl-mini" id="tax-tbl">
+      <thead><tr><th>Acción</th><th>Acciones</th><th>Precio 31-dic (US$)</th><th>Valor US$</th><th>Valor ${cur}</th><th>Costo fiscal ${cur}</th></tr></thead>
+      <tbody>${rows.map(r => `<tr><td><b>${esc(r.ticker)}</b></td><td>${num(r.shares, 6)}</td><td>${usd(r.price)}${r.flag ? ` <small class="muted">${r.flag}</small>` : ""}</td><td>${usd(r.usd)}</td><td>${money(r.usd * trm, cur)}</td><td>${money(r.cost, cur)}${r.approx ? " <small class='muted'>≈</small>" : ""}</td></tr>`).join("")}</tbody>
+      <tfoot><tr><td>Total</td><td></td><td></td><td>${usd(tU)}</td><td>${money(tU * trm, cur)}</td><td>${money(tC, cur)}</td></tr></tfoot></table></div>
+      <p class="note">«hoy» = todavía no hay cierre de diciembre ${Y}, así que se usa el precio actual. «≈» = valor aproximado (precio ajustado o compra sin dólar registrado).</p>`
+      : `<div class="empty">No hay compras hasta el 31 de diciembre de ${Y}.</div>`;
   }
 
   // ---------------------------------------------------------------- eventos
@@ -402,16 +737,19 @@
   $("#budget-local").addEventListener("input", e => { e.target.dataset.touched = "1"; clearTimeout(tmr); tmr = setTimeout(render, 150); });
   $("#btn-bought").addEventListener("click", () => {
     if (!lastOrders.length) return;
-    const tx = load(LS_TX, []), d = today();
-    lastOrders.forEach(o => tx.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), date: d, ticker: o.ticker, shares: +o.shares.toFixed(6), price: +o.price.toFixed(4), fee: +o.feeUsd.toFixed(2) }));
+    const tx = load(LS_TX, []), d = today(), batch = "b" + Date.now().toString(36), fx = simParams().fx0;
+    lastOrders.forEach(o => tx.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), date: d, ticker: o.ticker, shares: +o.shares.toFixed(6), price: +o.price.toFixed(4), fee: +o.feeUsd.toFixed(2), fx: +fx.toFixed(4), batch }));
     save(LS_TX, tx);
+    const note = $("#buy-note").value.trim();
+    if (note || buyMood) { const log = load(LS_LOG, []); log.push({ id: uid(), kind: "buy", batch, date: new Date().toISOString(), mood: buyMood, text: note.slice(0, 600) }); save(LS_LOG, log); }
+    $("#buy-note").value = ""; buyMood = null; moodChips($("#buy-moods"), null, m => { buyMood = m; });
     $("#bought-toast").hidden = false; setTimeout(() => { $("#bought-toast").hidden = true; }, 3000);
     $("#budget-local").dataset.touched = ""; render();
   });
   $("#tx-form").addEventListener("submit", e => {
     e.preventDefault();
     const f = new FormData(e.target), tx = load(LS_TX, []);
-    tx.push({ id: Date.now().toString(36), date: f.get("date"), ticker: String(f.get("ticker")).trim().toUpperCase().replace(/[./]/g, "-").slice(0, 12), shares: +f.get("shares") || 0, price: +f.get("price") || 0, fee: +f.get("fee") || 0 });
+    tx.push({ id: Date.now().toString(36), date: f.get("date"), ticker: String(f.get("ticker")).trim().toUpperCase().replace(/[./]/g, "-").slice(0, 12), shares: +f.get("shares") || 0, price: +f.get("price") || 0, fee: +f.get("fee") || 0, fx: plan.currency === "USD" ? 1 : null, batch: "m" + String(f.get("date")) });
     tx.sort((a, b) => a.date.localeCompare(b.date));
     save(LS_TX, tx); e.target.reset(); render();
   });
@@ -421,7 +759,7 @@
     save(LS_TX, load(LS_TX, []).filter(t => t.id !== b.dataset.del)); render();
   });
   $("#btn-export").addEventListener("click", () => {
-    const blob = new Blob([JSON.stringify({ app: "frente-buffett", version: 1, exported: new Date().toISOString(), plan, tx: load(LS_TX, []) }, null, 2)], { type: "application/json" });
+    const blob = new Blob([JSON.stringify({ app: "frente-buffett", version: 1, exported: new Date().toISOString(), plan, tx: load(LS_TX, []), log: load(LS_LOG, []) }, null, 2)], { type: "application/json" });
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `frente-buffett-respaldo-${today()}.json`; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   });
@@ -430,13 +768,40 @@
     try {
       const j = JSON.parse(await file.text());
       if (j.app !== "frente-buffett" || !Array.isArray(j.tx)) throw new Error("formato");
-      const clean = j.tx.filter(t => t && typeof t.ticker === "string" && isFinite(t.shares) && isFinite(t.price)).map(t => ({ id: String(t.id || Math.random().toString(36).slice(2)), date: String(t.date || "").slice(0, 10), ticker: t.ticker.toUpperCase().slice(0, 12), shares: +t.shares, price: +t.price, fee: +t.fee || 0 }));
-      if (!confirm(`Se cargarán ${clean.length} compras y tu plan, y se reemplazará lo que tienes en este dispositivo. ¿Continuar?`)) return;
+      const clean = j.tx.filter(t => t && typeof t.ticker === "string" && isFinite(t.shares) && isFinite(t.price)).map(t => ({ id: String(t.id || Math.random().toString(36).slice(2)), date: String(t.date || "").slice(0, 10), ticker: t.ticker.toUpperCase().slice(0, 12), shares: +t.shares, price: +t.price, fee: +t.fee || 0, fx: isFinite(t.fx) && t.fx > 0 ? +t.fx : null, batch: t.batch ? String(t.batch).slice(0, 30) : null }));
+      if (!confirm(`Se cargarán ${clean.length} compras, tu bitácora y tu plan, y se reemplazará lo que tienes en este dispositivo. ¿Continuar?`)) return;
       save(LS_TX, clean);
+      if (Array.isArray(j.log)) save(LS_LOG, j.log.filter(e => e && typeof e === "object").map(e => ({ id: String(e.id || uid()), kind: e.kind === "buy" ? "buy" : "note", batch: e.batch ? String(e.batch).slice(0, 30) : null, date: String(e.date || "").slice(0, 30), mood: MOODS.some(m => m[0] === e.mood) ? e.mood : null, text: String(e.text || "").slice(0, 1200) })));
       if (j.plan && typeof j.plan === "object") { plan = sanitizePlan(j.plan); save(LS_PLAN, plan); writeForm(); }
       render();
     } catch { alert("Ese archivo no parece un respaldo válido de Frente Buffett."); }
     e.target.value = "";
+  });
+  $("#btn-note").addEventListener("click", () => {
+    const text = $("#note-text").value.trim();
+    if (!text) { $("#note-text").focus(); return; }
+    const log = load(LS_LOG, []); log.push({ id: uid(), kind: "note", date: new Date().toISOString(), mood: noteMood, text: text.slice(0, 1200) }); save(LS_LOG, log);
+    $("#note-text").value = ""; noteMood = null; moodChips($("#note-moods"), null, m => { noteMood = m; }); render();
+  });
+  $("#timeline").addEventListener("click", e => {
+    const b = e.target.closest("[data-del-log]"); if (!b || !confirm("¿Borrar esta nota?")) return;
+    save(LS_LOG, load(LS_LOG, []).filter(x => x.id !== b.dataset.delLog)); render();
+  });
+  $("#log-filter").addEventListener("change", render);
+  $("#alerts").addEventListener("click", e => {
+    const b = e.target.closest("[data-dismiss]"); if (!b) return;
+    const d = load(LS_DISMISS, []); d.push(b.dataset.dismiss); save(LS_DISMISS, d.slice(-200));
+    if (b.dataset.dismiss.startsWith("f-")) { const seen = load(LS_SEEN, {}); seen.filing = b.dataset.dismiss.slice(2); save(LS_SEEN, seen); }
+    render();
+  });
+  ["#lab-drop", "#lab-when", "#lab-pause", "#lab-extra"].forEach(id => $(id).addEventListener("input", render));
+  $("#tax-year").addEventListener("change", render);
+  $("#tax-trm").addEventListener("input", e => { e.target.dataset.touched = "1"; clearTimeout(tmr); tmr = setTimeout(render, 200); });
+  $("#btn-tax-csv").addEventListener("click", () => {
+    const t = $("#tax-tbl"); if (!t) return;
+    const csv = $$("tr", t).map(tr => $$("th,td", tr).map(c => '"' + c.textContent.trim().replace(/"/g, '""') + '"').join(";")).join("\n");
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" }));
+    a.download = `declaracion-${$("#tax-year").value}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   });
   $("#btn-share").addEventListener("click", async () => {
     const url = location.origin + location.pathname + "?p=" + encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify(plan))))) + "#inicio";
@@ -453,7 +818,7 @@
     const out = { ...DEFAULT_PLAN };
     for (const k of Object.keys(DEFAULT_PLAN)) {
       if (!(k in o)) continue;
-      out[k] = NUMERIC.includes(k) ? (parseFloat(o[k]) || 0) : k === "rebalance" ? !!o[k] : String(o[k]);
+      out[k] = NUMERIC.includes(k) ? (parseFloat(o[k]) || 0) : k === "rebalance" ? !!o[k] : String(o[k]).slice(0, 60);
     }
     if (!["top5", "top10", "brk", "all"].includes(out.strategy)) out.strategy = "top5";
     if (![1, 3, 6].includes(+out.everyMonths)) out.everyMonths = 3;
@@ -486,7 +851,10 @@
     $("#data-chip").innerHTML = `Datos al <b>${upd.toLocaleDateString("es-CO", { day: "numeric", month: "short" })}</b> · ${upd.toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit" })}<br>Dólar: <b>${money(rateFor("COP"), "COP")}</b>`;
     $("#sources").innerHTML = (DATA.sources || []).map(s => `<li>${esc(s)}</li>`).join("");
     $("#ticker-list").innerHTML = [...new Set([...DATA.holdings.map(h => h.ticker).filter(Boolean), "BRK-B"])].map(t => `<option value="${esc(t)}">`).join("");
+    moodChips($("#buy-moods"), null, m => { buyMood = m; });
+    moodChips($("#note-moods"), null, m => { noteMood = m; });
     route();
+    if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
   }
   boot();
 })();
