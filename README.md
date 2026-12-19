@@ -14,7 +14,9 @@ Una plataforma personal y simple para tener un frente de inversión con las acci
 - **Mi cartera:** tus acciones, ganancia y peso real comparado con el plan, historial de compras y respaldo descargable.
 - **Buffett:** su portafolio actual y qué compró o vendió el último trimestre.
 - **Mi plan:** ingreso, % de ahorro, años, estrategia y frecuencia. Ajustes avanzados opcionales.
-- **Guía:** la app recomendada (Interactive Brokers), cómo empezar, costos e impuestos en Colombia, explicados en simple.
+- **Mi plan → ¿Con qué app vas a comprar?:** compara Trii, XTB, Hapi e Interactive Brokers con tu aporte mensual y muestra las tres mejores con un **puntaje de afinidad** (0–100). El puntaje mezcla el costo real para tu monto, la solidez/regulación y la facilidad desde Colombia; entre más dinero, más pesa la solidez. Las tarifas están en `BROKERS` de `js/sim.js` (revisadas dic-2026; las marcadas `est` son estimadas). También hay «Otra app» con costos a mano.
+- **Aporte:** monto fijo al mes (por defecto 120.000 COP, solo BRK-B, cada mes) o un % del ingreso.
+- **Guía:** qué app usar según tu monto, cómo empezar, costos e impuestos en Colombia, explicados en simple.
 
 Incluye un resumen para la declaración de renta (patrimonio al 31 de diciembre y costo fiscal en pesos) y se puede instalar como app (PWA, funciona sin conexión).
 

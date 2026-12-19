@@ -2,15 +2,18 @@
   "use strict";
   const $ = (s, el = document) => el.querySelector(s);
   const $$ = (s, el = document) => Array.from(el.querySelectorAll(s));
-  const LS_PLAN = "fb.plan.v2", LS_TX = "fb.tx.v1", LS_LOG = "fb.log.v1", LS_SEEN = "fb.seen.v1", LS_DISMISS = "fb.dismiss.v1";
+  const LS_PLAN = "fb.plan.v3", LS_TX = "fb.tx.v1", LS_LOG = "fb.log.v1", LS_SEEN = "fb.seen.v1", LS_DISMISS = "fb.dismiss.v1";
   const nextMonth = () => { const d = new Date(); d.setMonth(d.getMonth() + 1); return d.toISOString().slice(0, 7); };
   const DEFAULT_PLAN = {
-    currency: "COP", income: 5000000, savingsPct: 20, years: 8, initial: 0, goal: 0, goalName: "",
-    strategy: "top5", everyMonths: 3, payday: 30, startMonth: nextMonth(),
+    currency: "COP", contribMode: "fixed", monthly: 120000, income: 0, savingsPct: 10, years: 8, initial: 0, goal: 0, goalName: "",
+    strategy: "brk", everyMonths: 1, payday: 30, startMonth: nextMonth(), broker: "auto",
     incomeGrowth: 5, inflation: 5, devaluation: 3, fx0: null, alpha: 50, anchor: 8,
-    wireFee: 25, fxSpread: 1.5, minFee: 0.35, withholding: 30, cgt: 15, rebalance: false,
+    // costos de la opción "Personalizada" (en Mi plan → Ajustes avanzados)
+    wireFee: 0, fxSpread: 1, depositPct: 0, depositMin: 0, commPct: 0.2, minFee: 0, perOrder: 0,
+    withholding: 30, cgt: 15, rebalance: false,
   };
-  const NUMERIC = ["income", "savingsPct", "years", "initial", "goal", "everyMonths", "payday", "incomeGrowth", "inflation", "devaluation", "fx0", "alpha", "anchor", "wireFee", "fxSpread", "minFee", "withholding", "cgt"];
+  const NUMERIC = ["monthly", "income", "savingsPct", "years", "initial", "goal", "everyMonths", "payday", "incomeGrowth", "inflation", "devaluation", "fx0", "alpha", "anchor", "wireFee", "fxSpread", "depositPct", "depositMin", "commPct", "minFee", "perOrder", "withholding", "cgt"];
+  const BROKER_KEYS = ["auto", "trii", "xtb", "hapi", "ibkr", "custom"];
 
   let DATA = null, plan = null, units = "nominal", charts = {};
 
@@ -50,16 +53,36 @@
 
   // ---------------------------------------------------------------- plan
   const rateFor = cur => cur === "USD" ? 1 : (DATA?.fx?.rates?.[cur] || 1);
+  const isFixed = () => plan.contribMode !== "pct";
+  // Lo que inviertes cada mes en tu moneda (monto fijo o % del ingreso).
+  const monthlyLocal = () => isFixed() ? plan.monthly : plan.income * plan.savingsPct / 100;
+  const customBroker = () => ({ name: "Personalizada", wireFee: plan.wireFee, fxSpread: plan.fxSpread / 100, depositPct: plan.depositPct / 100, depositMin: plan.depositMin, commPct: plan.commPct / 100, minFee: plan.minFee, perShare: 0, maxFeePct: 0, perOrder: plan.perOrder, safety: 50, ease: 50, est: [] });
+  // Ranking de apps para el aporte y la estrategia actuales (sin costos de "Personalizada").
+  function ranking(p) {
+    const assets = assetsFor(plan.strategy, p);
+    const fx = p.fx0 || 1;
+    return Sim.affinity(monthlyLocal() / fx, plan.everyMonths, assets.length ? assets : [{ w: 1, price: 100 }]);
+  }
+  // App que usa el cálculo: la elegida, o la de mayor afinidad si está en "auto".
+  function activeBroker(p) {
+    if (plan.broker === "custom") return { key: "custom", ...customBroker() };
+    const key = plan.broker === "auto" || !Sim.BROKERS[plan.broker] ? ranking(p)[0].key : plan.broker;
+    return { key, ...Sim.BROKERS[key] };
+  }
   function simParams() {
     const P = plan, isUsd = P.currency === "USD";
-    return {
-      income: P.income, savingsRate: P.savingsPct / 100, years: P.years, initial: P.initial, goal: P.goal,
+    const base = {
+      income: isFixed() ? P.monthly : P.income, savingsRate: isFixed() ? 1 : P.savingsPct / 100, years: P.years, initial: P.initial, goal: P.goal,
       everyMonths: P.everyMonths, incomeGrowth: P.incomeGrowth / 100, inflation: P.inflation / 100,
       devaluation: isUsd ? 0 : P.devaluation / 100, fx0: isUsd ? 1 : (P.fx0 || rateFor(P.currency)),
-      alpha: P.alpha / 100, anchor: P.anchor / 100, wireFee: P.wireFee, fxSpread: isUsd ? 0 : P.fxSpread / 100,
-      minFee: P.minFee, perShare: 0.0035, maxFeePct: 0.01, withholding: P.withholding / 100, cgt: P.cgt / 100,
+      alpha: P.alpha / 100, anchor: P.anchor / 100, withholding: P.withholding / 100, cgt: P.cgt / 100,
       rebalance: !!P.rebalance,
     };
+    const b = activeBroker(base);
+    for (const k of Sim.COST_KEYS) base[k] = b[k] || 0;
+    if (isUsd) base.fxSpread = 0;
+    base.broker = b;
+    return base;
   }
   function writeForm() {
     const f = $("#plan");
@@ -87,6 +110,8 @@
     });
     $$("[data-cur]").forEach(s => { s.textContent = `(${plan.currency})`; });
     $("[data-out=savingsPct]").textContent = `${plan.savingsPct} % · ${money(plan.income * plan.savingsPct / 100, plan.currency)} al mes`;
+    $$("[data-mode]").forEach(el => { el.hidden = el.dataset.mode !== (isFixed() ? "fixed" : "pct"); });
+    $$("[data-custom]").forEach(el => { el.hidden = plan.broker !== "custom"; });
   }
 
   // ---------------------------------------------------------------- universo / estrategia
@@ -182,7 +207,8 @@
     if (view === "buffett") renderBuffett(R);
     if (view === "bitacora") renderLog();
     if (view === "lab") renderLab(R);
-    if (view === "plan") renderGoal(R);
+    if (view === "plan") { renderGoal(R); renderBrokers(R, "#broker-box", true); }
+    if (view === "guia") renderBrokers(R, "#broker-guide", false);
   }
 
   function renderHome(R) {
@@ -199,7 +225,7 @@
     const fx = p.fx0;
     const gain = det.afterTax - det.contributed;
     const tiles = [
-      ["Ahorras cada mes", money(plan.income * plan.savingsPct / 100, cur), `${plan.savingsPct} % de tu ingreso`],
+      ["Inviertes cada mes", money(monthlyLocal(), cur), isFixed() ? `monto fijo${plan.incomeGrowth ? `, sube ${num(plan.incomeGrowth, 1)} % cada año` : ""} · app: ${esc(p.broker.name)}` : `${plan.savingsPct} % de tu ingreso · app: ${esc(p.broker.name)}`],
       ["Vas a meter en total", money(det.contributed, cur), `en ${plan.years} años`],
       ["Ganancia estimada", money(gain, cur), `×${num(det.afterTax / (det.contributed || 1), 2)} lo que metes`],
       ["Tu cartera hoy", pf.rows.length ? money(pf.value * fx, cur) : "—", pf.rows.length ? `${pf.value >= pf.cost ? "+" : ""}${pct(pf.value / (pf.cost || 1) - 1, 1)} · ${usd(pf.value)}` : "Registra tu primera compra"],
@@ -248,7 +274,7 @@
 
     // próxima compra
     const dates = purchaseDates(4);
-    const budgetLocal = plan.income * plan.savingsPct / 100 * plan.everyMonths;
+    const budgetLocal = monthlyLocal() * plan.everyMonths;
     const assets = R.assets.slice().sort((a, b) => b.w - a.w);
     $("#next-card").innerHTML = `
       <div class="when">Próxima compra</div>
@@ -277,19 +303,19 @@
     const avgFx = (p.fx0 + det.fxEnd) / 2, c = det.costs;
     const items = [
       ["Comisiones del bróker", c.commissions * avgFx],
-      ["Giros internacionales", c.wire * avgFx],
-      ["Diferencia en el cambio del banco", c.spread * avgFx],
+      ["Depósitos y giros", c.wire * avgFx],
+      ["Diferencia al cambiar pesos a dólares", c.spread * avgFx],
       ["Impuesto de EE. UU. a dividendos", c.dividendTax * avgFx],
       ["Impuesto al vender (ganancia ocasional)", det.saleTax],
     ];
     const tot = items.reduce((s, x) => s + x[1], 0), max = Math.max(...items.map(x => x[1])) || 1;
     $("#costs-card").innerHTML = `
       <h2>A dónde se va tu plata en costos</h2>
-      <p class="muted" style="margin:0 0 8px">Estimado para los ${plan.years} años, comprando ${plan.everyMonths === 1 ? "cada mes" : `cada ${plan.everyMonths} meses`}.</p>
+      <p class="muted" style="margin:0 0 8px">Estimado para los ${plan.years} años con <b>${esc(p.broker.name)}</b>, comprando ${plan.everyMonths === 1 ? "cada mes" : `cada ${plan.everyMonths} meses`}. <a href="#plan">Cambiar app</a></p>
       <div class="rows">${items.map(([k, v]) => `<div class="row" style="flex-direction:column;align-items:stretch;gap:0"><div style="display:flex;justify-content:space-between"><span>${k}</span><span class="r">${money(v, cur)}</span></div><div class="bar"><span style="width:${(v / max * 100).toFixed(1)}%"></span></div></div>`).join("")}
         <div class="row total"><span>Total</span><span class="r">${money(tot, cur)} <span class="muted">(${pct(tot / (det.contributed || 1), 1)} de lo que metes)</span></span></div>
       </div>
-      ${plan.everyMonths === 1 ? `<p class="note">💡 Comprando cada 3 meses pagarías 3 veces menos en giros.</p>` : ""}`;
+      ${freqTip(p)}`;
 
     // año a año
     $("#history-card").innerHTML = `
@@ -298,6 +324,12 @@
       <p class="note">Dividendos al final: ≈ ${money(det.dividendsYearEndLocal, cur)} al año (después del 30 %), y se reinvierten.</p>`;
   }
 
+  function freqTip(p) {
+    if (p.broker.key === "custom") return "";
+    const r = ranking(p).find(x => x.key === p.broker.key);
+    if (!r || r.best.every === plan.everyMonths || r.pct - r.best.pct < 0.002) return "";
+    return `<p class="note">💡 Con ${esc(p.broker.name)} y tu monto, comprar ${r.best.every === 1 ? "cada mes" : `cada ${r.best.every} meses`} baja tus costos de ${pct(r.pct, 1)} a ${pct(r.best.pct, 1)} de lo que metes.</p>`;
+  }
   function backtestLine(R) {
     const S = DATA.series || {}, p = R.p;
     const months = Math.min(Math.round(plan.years * 12), ...R.assets.map(a => (S[a.ticker] || []).length - 1));
@@ -322,13 +354,13 @@
   function renderBuy(R) {
     const p = R.p, cur = plan.currency, pf = portfolio();
     const inp = $("#budget-local");
-    if (!inp.dataset.touched) inp.value = Math.round(plan.income * plan.savingsPct / 100 * plan.everyMonths + (pf.tx.length ? 0 : plan.initial));
+    if (!inp.dataset.touched) inp.value = Math.round(monthlyLocal() * plan.everyMonths + (pf.tx.length ? 0 : plan.initial));
     const local = parseFloat(inp.value) || 0;
     const tr = Sim.transferNet(local, p.fx0, p);
     const isUsd = plan.currency === "USD";
     $("#budget-note").innerHTML = isUsd
-      ? `Llegarán ≈ <b>${usd(tr.usd)}</b> después del costo del giro (${usd(tr.wire)}).`
-      : `Al dólar de hoy (${money(p.fx0, cur)}) llegarán ≈ <b>${usd(tr.usd)}</b>, después del giro (≈ ${usd(tr.wire)}) y la diferencia del banco en el cambio (≈ ${usd(tr.spread)}).`;
+      ? `En ${esc(p.broker.name)} llegarán ≈ <b>${usd(tr.usd)}</b>${tr.wire > 0 ? ` después del cobro por depósito (${usd(tr.wire)})` : ""}.`
+      : `Al dólar de hoy (${money(p.fx0, cur)}), en <b>${esc(p.broker.name)}</b> llegarán ≈ <b>${usd(tr.usd)}</b>${tr.wire > 0 ? `, después del cobro por depósito o giro (≈ ${usd(tr.wire)})` : ""} y de la diferencia al cambiar a dólares (≈ ${usd(tr.spread)}).`;
     const current = {};
     pf.rows.forEach(r => { current[r.ticker] = r.value; });
     const orders = Sim.buyPlan(R.assets, current, tr.usd, p, 5);
@@ -479,7 +511,7 @@
       el.innerHTML = `<h2>¿Voy bien?</h2><div class="status"><span class="dot wait">⏳</span><div><b>Tu plan empieza pronto</b><span class="muted">Primera compra: ${next ? fmtDate(next) : "—"}. Desde ahí te mostramos aquí si vas al día.</span></div></div>`;
       return;
     }
-    const monthly = plan.income * plan.savingsPct / 100;
+    const monthly = monthlyLocal();
     const dueCount = D.due.length - (D.grace ? 1 : 0);
     const expected = plan.initial + monthly * plan.everyMonths * dueCount;
     const actual = D.bs.reduce((s, b) => s + b.costLocal, 0);
@@ -511,7 +543,9 @@
     }, 0) * (1 - p.withholding) / 12 * p.fx0;
     const endMonthly = R.det.dividendsYearEndLocal / 12;
     const lastIncome = R.det.yearly.at(-1).income || plan.income;
-    const expenses = lastIncome * (1 - plan.savingsPct / 100);
+    const expenses = isFixed()
+      ? (plan.income > plan.monthly ? (plan.income - plan.monthly) * Math.pow(1 + p.inflation, plan.years) : 0)
+      : lastIncome * (1 - plan.savingsPct / 100);
     const cover = expenses > 0 ? endMonthly / expenses : 0;
     // la regla del 4 %: lo que podrías retirar cada mes sin acabarte el capital (referencia histórica)
     const swr = R.det.afterTax * 0.04 / 12;
@@ -519,13 +553,13 @@
     $("#passive-card").innerHTML = `<h2>Tu ingreso pasivo</h2>
       <div class="passive">
         <div class="ring" style="--p:${Math.min(100, coverSwr * 100).toFixed(0)}"><span>${pct(Math.min(coverSwr, 9.99))}</span></div>
-        <div><p style="margin:0">Al final del plan podrías retirar unos <b>${money(swr, cur)} al mes</b> sin acabarte el capital (regla del 4 %). Eso cubre el <b>${pct(coverSwr)}</b> de tus gastos de ese momento.</p></div>
+        <div><p style="margin:0">Al final del plan podrías retirar unos <b>${money(swr, cur)} al mes</b> sin acabarte el capital (regla del 4 %). ${expenses > 0 ? `Eso cubre el <b>${pct(coverSwr)}</b> de tus gastos de ese momento.` : `<span class="muted">Escribe cuánto ganas en <a href="#plan">Mi plan</a> para ver qué parte de tus gastos cubre.</span>`}</p></div>
       </div>
       <div class="rows" style="margin-top:12px">
         <div class="row"><span>Dividendos que te pagan hoy</span><span class="r">${money(nowMonthly, cur)}/mes</span></div>
         <div class="row"><span>Dividendos al final del plan</span><span class="r">${money(endMonthly, cur)}/mes</span></div>
       </div>
-      <p class="note">${plan.strategy === "brk" ? "BRK-B no paga dividendos: Buffett reinvierte todo por ti, por eso tu ingreso pasivo sale de vender una parte pequeña cada año." : `Los dividendos ya vienen sin el ${pct(p.withholding)} que retiene EE. UU. Cubren el ${pct(cover)} de tus gastos.`} La regla del 4 % es una referencia histórica, no una garantía.</p>`;
+      <p class="note">${plan.strategy === "brk" ? "BRK-B no paga dividendos: Buffett reinvierte todo por ti, por eso tu ingreso pasivo sale de vender una parte pequeña cada año." : `Los dividendos ya vienen sin el ${pct(p.withholding)} que retiene EE. UU.${expenses > 0 ? ` Cubren el ${pct(cover)} de tus gastos.` : ""}`} La regla del 4 % es una referencia histórica, no una garantía.</p>`;
   }
 
   function renderAlerts(R) {
@@ -551,15 +585,62 @@
     $("#alerts").innerHTML = show.map(a => `<div class="alert ${a.cls}"><span class="ic">${a.ic}</span><div>${a.html}</div><button class="x" data-dismiss="${esc(a.id)}" aria-label="Cerrar aviso">✕</button></div>`).join("");
   }
 
+  // ---------------------------------------------------------------- apps: puntaje de afinidad
+  const BROKER_INFO = {
+    trii: { tag: "Colombiana", pros: ["La vigila la Superintendencia Financiera de Colombia (opera con Acciones & Valores)", "Depositas en pesos por PSE, sin giro internacional", "Comisión de 0,2 % por compra, sin cobro fijo: ideal para montos pequeños"], cons: ["No publica cuánto cobra por pasar pesos a dólares (aquí asumimos ~1 %)", "Verifica que tenga BRK-B y que deje comprar fracciones con un mínimo bajo"], no: "No pagues triiPro (~$349.000/año): con montos pequeños no se recupera." },
+    xtb: { tag: "Más barata en papel", pros: ["0 % de comisión en acciones reales (hasta €100.000 al mes)", "Solo 0,5 % por cambiar de moneda", "Fracciones de acción"], cons: ["Para colombianos la entidad es XTB International, regulada en Belice: menos protección", "Ofrece CFD (apuestas apalancadas): no los uses, compra solo acciones reales", "Depositar con SafetyPay/PSE puede costar ~1,5 % (con tarjeta o giro es gratis)"], no: "" },
+    hapi: { tag: "Cuenta en EE. UU.", pros: ["Regulada en EE. UU. (SEC/FINRA) con protección SIPC", "Fracciones de acción", "App en español, depósito desde Colombia"], cons: ["Cada depósito por PSE cuesta 0,45 % con mínimo ~US$2: con montos pequeños pesa mucho", "US$0,15 por cada compra de fracción y US$4,99 por retiro", "Cobra US$1,99/mes si tienes menos de US$1.000 y pasas 60 días sin moverte"], no: "" },
+    ibkr: { tag: "La más sólida", pros: ["De los brókers más grandes del mundo, regulado en EE. UU. con SIPC", "Comisiones por compra muy bajas", "Todas las acciones y mercados"], cons: ["Solo recibe giro internacional: ~US$25 por giro + 1–2 % de cambio del banco", "Solo conviene si transfieres varios miles de dólares cada vez"], no: "" },
+  };
+  function renderBrokers(R, sel, interactive) {
+    const box = $(sel); if (!box) return;
+    if (!(monthlyLocal() > 0)) { box.innerHTML = `<p class="muted">Escribe en <a href="#plan">Mi plan</a> cuánto vas a invertir al mes${isFixed() ? "" : " (tu ingreso y el %)"} y aquí verás tus tres mejores apps con su puntaje.</p>`; return; }
+    const p = R.p, cur = plan.currency, fx = p.fx0, rk = ranking(p), active = p.broker.key;
+    const w = rk[0].weights;
+    const card = (r, i) => {
+      const info = BROKER_INFO[r.key], b = Sim.BROKERS[r.key];
+      const estNote = b.est.length ? " · incluye un estimado" : "";
+      const better = r.best.every !== plan.everyMonths && r.pct - r.best.pct >= 0.002 ? `<p class="note">💡 Con esta app te conviene comprar ${r.best.every === 1 ? "cada mes" : `cada ${r.best.every} meses`}: bajaría a ${pct(r.best.pct, 1)} (${money(r.best.cost * fx, cur)} al año).</p>` : "";
+      return `<div class="broker ${r.key === active ? "on" : ""}">
+        <div class="b-head"><span class="b-rank">${i + 1}</span><div><b>${esc(r.name)}</b><small>${esc(info.tag)}</small></div>
+          <div class="b-score" style="--p:${r.score}"><span>${r.score}</span><small>afinidad</small></div></div>
+        <div class="b-bar"><span style="width:${r.score}%"></span></div>
+        <div class="rows">
+          <div class="row"><span>Te cuesta al año<br><small class="muted">${pct(r.pct, 1)} de lo que metes${estNote}</small></span><span class="r">${money(r.cost * fx, cur)}</span></div>
+          <div class="row"><span>Por cada compra</span><span class="r">${money(r.perBuy * fx, cur)} ≈ ${usd(r.perBuy)}</span></div>
+        </div>
+        <ul class="pc">${info.pros.map(x => `<li class="y">${esc(x)}</li>`).join("")}${info.cons.map(x => `<li class="n">${esc(x)}</li>`).join("")}</ul>
+        ${info.no ? `<p class="note">${esc(info.no)}</p>` : ""}${better}
+        ${interactive ? `<button type="button" class="btn ${plan.broker === r.key ? "primary" : "ghost"}" data-broker="${r.key}">${plan.broker === r.key ? "✓ Elegida" : "Usar esta app"}</button>` : ""}
+      </div>`;
+    };
+    const top = rk.slice(0, 3), out = rk.slice(3);
+    box.innerHTML = `
+      <p>Con <b>${money(monthlyLocal(), cur)} al mes</b> (${usd(monthlyLocal() / fx)}), comprando <b>${STRAT_NAME[plan.strategy]}</b> ${plan.everyMonths === 1 ? "cada mes" : `cada ${plan.everyMonths} meses`}, estas son tus tres mejores opciones:</p>
+      <div class="brokers">${top.map(card).join("")}</div>
+      ${out.map(r => `<p class="note">Fuera del podio: <b>${esc(r.name)}</b> (afinidad ${r.score}) te costaría ${money(r.cost * fx, cur)} al año, el ${pct(r.pct, 1)} de lo que metes. ${esc(BROKER_INFO[r.key].cons[0])}.</p>`).join("")}
+      ${interactive ? `<div class="actions" style="margin-top:10px"><button type="button" class="btn ${plan.broker === "auto" ? "primary" : "ghost"}" data-broker="auto">${plan.broker === "auto" ? "✓ " : ""}Elegir siempre la de mayor afinidad</button><button type="button" class="btn ${plan.broker === "custom" ? "primary" : "ghost"}" data-broker="custom">${plan.broker === "custom" ? "✓ " : ""}Otra app (costos a mano)</button></div>` : `<p class="note">Los cálculos de la página usan hoy <b>${esc(p.broker.name)}</b>. Cámbiala en <a href="#plan">Mi plan</a>.</p>`}
+      <details class="how"><summary>¿Cómo se calcula el puntaje?</summary>
+        <p>Es un puntaje de 0 a 100 que mezcla tres cosas:</p>
+        <ul>
+          <li><b>Costo para tu monto (${pct(w.wc)}):</b> lo que pagarías en un año sumando depósitos, cambio de moneda y comisiones, como % de lo que metes. 0 % de costo da 100 puntos; cada 1 % adicional resta bastante.</li>
+          <li><b>Solidez y regulación (${pct(w.ws)}):</b> qué tan protegido está tu dinero. IBKR 95, Trii 90, Hapi 85, XTB 60. Es un criterio propio de esta página, basado en quién la vigila y desde qué país.</li>
+          <li><b>Facilidad desde Colombia (${pct(w.we)}):</b> depositar en pesos, app en español, sin giros.</li>
+        </ul>
+        <p>Entre más plata metes al año, más pesa la solidez y menos el costo, porque ahí lo importante es que tu dinero esté protegido.</p>
+        <p class="warn">Las tarifas salen de las páginas de cada app y de comparadores (dic. 2026). Algunas no se publican y van estimadas: confírmalas dentro de la app antes de depositar. Esta página no recibe comisiones de ninguna app.</p>
+      </details>`;
+  }
+
   // ---------------------------------------------------------------- metas
   function renderGoal(R) {
     const box = $("#goal-box"), cur = plan.currency;
     if (!(plan.goal > 0)) { box.innerHTML = ""; return; }
     const m = Sim.solveMonths(R.assets, R.p, plan.goal);
-    const r = Sim.solveSavings(R.assets, R.p, plan.goal);
+    const r = Sim.solveSavings(R.assets, R.p, plan.goal, isFixed() ? 100 : 1);
     const name = plan.goalName ? `«${esc(plan.goalName)}»` : "tu meta";
     box.innerHTML = `<p>🎯 Con tu plan actual llegas a ${name} (${money(plan.goal, cur)}, después de costos e impuestos) en <b>${m ? whenText(m) : "más de 50 años"}</b>.</p>
-      <p>Para lograrlo en <b>${plan.years} años</b> tendrías que invertir ${r == null ? "<b>más del 100 % de tu ingreso</b>: sube los años o baja la meta" : `el <b>${pct(r, 1)}</b> de tu ingreso (${money(plan.income * r, cur)} al mes${r > plan.savingsPct / 100 ? `, ${money(plan.income * (r - plan.savingsPct / 100), cur)} más que hoy` : ", ya lo cumples"})`}.</p>`;
+      <p>Para lograrlo en <b>${plan.years} años</b> tendrías que invertir ${isFixed() ? (r == null ? "<b>más de 100 veces tu aporte</b>: sube los años o baja la meta" : `<b>${money(plan.monthly * r, cur)} al mes</b>${r > 1 ? ` (${money(plan.monthly * (r - 1), cur)} más que hoy)` : " (ya lo cumples)"}`) : r == null ? "<b>más del 100 % de tu ingreso</b>: sube los años o baja la meta" : `el <b>${pct(r, 1)}</b> de tu ingreso (${money(plan.income * r, cur)} al mes${r > plan.savingsPct / 100 ? `, ${money(plan.income * (r - plan.savingsPct / 100), cur)} más que hoy` : ", ya lo cumples"})`}.</p>`;
   }
 
   // ---------------------------------------------------------------- bitácora
@@ -728,9 +809,16 @@
   $("#currency").addEventListener("change", e => {
     const next = e.target.value, ratio = rateFor(next) / rateFor(plan.currency);
     plan = readForm();
-    ["income", "initial", "goal"].forEach(k => { plan[k] = Math.round(plan[k] * ratio * 100) / 100; });
+    ["monthly", "income", "initial", "goal"].forEach(k => { plan[k] = Math.round(plan[k] * ratio * 100) / 100; });
     plan.currency = next; plan.fx0 = next === "USD" ? 1 : rateFor(next);
     save(LS_PLAN, plan); writeForm(); render();
+  });
+  $("#broker-box").addEventListener("click", e => {
+    const b = e.target.closest("[data-broker]"); if (!b) return;
+    plan.broker = b.dataset.broker; save(LS_PLAN, plan); syncOuts();
+    $("#budget-local").dataset.touched = "";
+    render();
+    if (plan.broker === "custom") { const d = $("#plan details.adv"); d.open = true; d.scrollIntoView({ behavior: "smooth" }); }
   });
   $$(".seg button").forEach(b => b.addEventListener("click", () => {
     $$(".seg button").forEach(x => x.classList.toggle("on", x === b)); units = b.dataset.units; render();
@@ -821,8 +909,10 @@
       if (!(k in o)) continue;
       out[k] = NUMERIC.includes(k) ? (parseFloat(o[k]) || 0) : k === "rebalance" ? !!o[k] : String(o[k]).slice(0, 60);
     }
-    if (!["top5", "top10", "brk", "all"].includes(out.strategy)) out.strategy = "top5";
-    if (![1, 3, 6].includes(+out.everyMonths)) out.everyMonths = 3;
+    if (!["top5", "top10", "brk", "all"].includes(out.strategy)) out.strategy = "brk";
+    if (!BROKER_KEYS.includes(out.broker)) out.broker = "auto";
+    if (!["fixed", "pct"].includes(out.contribMode)) out.contribMode = "fixed";
+    if (![1, 3, 6].includes(+out.everyMonths)) out.everyMonths = 1;
     out.years = Math.min(30, Math.max(1, Math.round(out.years)));
     return out;
   }

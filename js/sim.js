@@ -56,18 +56,56 @@
     return Math.sqrt(Math.max(variance, 0));
   }
 
-  // Comisión del bróker por orden: tarifa por acción con mínimo y tope (% del monto).
+  // Comisión del bróker por orden. Soporta los esquemas de las apps comunes:
+  //  · % del monto (Trii), · tarifa por acción con mínimo y tope (IBKR), · cargo fijo por orden (Hapi).
   function orderFee(amountUsd, price, p) {
     if (amountUsd <= 0) return 0;
-    const byShare = p.perShare * (amountUsd / (price || 1));
-    return Math.min(Math.max(p.minFee, byShare), p.maxFeePct * amountUsd);
+    const byShare = (p.perShare || 0) * (amountUsd / (price || 1));
+    let fee = Math.max(p.minFee || 0, byShare, (p.commPct || 0) * amountUsd);
+    if (p.maxFeePct > 0) fee = Math.min(fee, p.maxFeePct * amountUsd);
+    return Math.min(amountUsd, fee + (p.perOrder || 0));
   }
-  // Dinero que llega al bróker al convertir y transferir: descuenta la diferencia cambiaria y el costo del giro.
+  // Dinero que llega al bróker: descuenta la diferencia en el cambio, el giro fijo y el cobro por depósito (% con mínimo).
   function transferNet(amountLocal, fx, p) {
     const usd = amountLocal / fx;
-    const spread = usd * p.fxSpread;
-    const wire = amountLocal > 0 ? p.wireFee : 0;
-    return { usd: Math.max(0, usd - spread - wire), spread, wire: Math.min(wire, usd - spread) };
+    if (!(usd > 0)) return { usd: 0, spread: 0, wire: 0 };
+    const spread = usd * (p.fxSpread || 0);
+    const dep = (p.depositPct || p.depositMin) ? Math.max(p.depositMin || 0, usd * (p.depositPct || 0)) : 0;
+    const wire = Math.min((p.wireFee || 0) + dep, Math.max(0, usd - spread));
+    return { usd: Math.max(0, usd - spread - wire), spread, wire };
+  }
+
+  // ---------------------------------------------------------------- apps (brókers)
+  // Tarifas públicas revisadas en dic-2026 (fuentes en la Guía). Las marcadas "est." son estimaciones:
+  // la app no publica ese dato y hay que verificarlo dentro de ella antes de depositar.
+  const BROKERS = {
+    trii: { name: "Trii", wireFee: 0, fxSpread: 0.01, depositPct: 0, depositMin: 0, commPct: 0.002, minFee: 0, perShare: 0, maxFeePct: 0, perOrder: 0, safety: 90, ease: 95, est: ["fxSpread"] },
+    xtb:  { name: "XTB", wireFee: 0, fxSpread: 0.005, depositPct: 0, depositMin: 0, commPct: 0, minFee: 0, perShare: 0, maxFeePct: 0, perOrder: 0, safety: 60, ease: 75, est: [] },
+    hapi: { name: "Hapi", wireFee: 0, fxSpread: 0.005, depositPct: 0.0045, depositMin: 1.99, commPct: 0, minFee: 0, perShare: 0, maxFeePct: 0, perOrder: 0.15, safety: 85, ease: 85, est: ["fxSpread"] },
+    ibkr: { name: "Interactive Brokers", wireFee: 25, fxSpread: 0.015, depositPct: 0, depositMin: 0, commPct: 0, minFee: 0.35, perShare: 0.0035, maxFeePct: 0.01, perOrder: 0, safety: 95, ease: 50, est: [] },
+  };
+  const COST_KEYS = ["wireFee", "fxSpread", "depositPct", "depositMin", "commPct", "minFee", "perShare", "maxFeePct", "perOrder"];
+
+  // Costo de un año con una app: aporte mensual en US$, cada cuántos meses compras y qué compras (pesos + precios).
+  function yearCost(b, monthlyUsd, everyMonths, assets) {
+    const n = 12 / everyMonths, chunk = monthlyUsd * everyMonths;
+    const tr = transferNet(chunk, 1, b);
+    const fees = assets.reduce((s, a) => s + orderFee(tr.usd * a.w, a.price, b), 0);
+    const cost = n * (tr.spread + tr.wire + fees);
+    return { cost, pct: cost / (monthlyUsd * 12 || 1), perBuy: tr.spread + tr.wire + fees };
+  }
+  // Puntaje de afinidad (0–100): costo para TU monto, solidez/regulación y facilidad desde Colombia.
+  // Entre más plata metes al año, más pesa la solidez frente al costo.
+  function affinity(monthlyUsd, everyMonths, assets, brokers = BROKERS) {
+    const annual = monthlyUsd * 12;
+    const ws = 0.30 + 0.15 * Math.min(1, annual / 30000), we = 0.15, wc = 1 - ws - we;
+    return Object.entries(brokers).map(([key, b]) => {
+      const y = yearCost(b, monthlyUsd, everyMonths, assets);
+      const costScore = 100 * Math.exp(-y.pct / 0.03);
+      let best = null;
+      for (const k of [1, 3, 6]) { const c = yearCost(b, monthlyUsd, k, assets); if (!best || c.pct < best.pct - 0.002) best = { every: k, ...c }; }
+      return { key, name: b.name, score: Math.round(wc * costScore + ws * b.safety + we * b.ease), costScore: Math.round(costScore), ...y, best, weights: { wc, ws, we } };
+    }).sort((a, b) => b.score - a.score);
   }
 
   // Calendario: ahorro mensual que se acumula y se transfiere/invierte cada `everyMonths` meses.
@@ -235,11 +273,11 @@
   }
 
   // ¿Qué % de ahorro hace falta para llegar a la meta (después de costos e impuestos)? null si no alcanza ni con 100 %.
-  function solveSavings(assets, p, goal) {
+  function solveSavings(assets, p, goal, maxRate = 1) {
     if (!(goal > 0)) return null;
     const f = r => simulate(assets, { ...p, savingsRate: r }).afterTax;
-    if (f(1) < goal) return null;
-    let lo = 0, hi = 1;
+    if (f(maxRate) < goal) return null;
+    let lo = 0, hi = maxRate;
     for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (f(mid) >= goal) hi = mid; else lo = mid; }
     return hi;
   }
@@ -256,7 +294,7 @@
     return null;
   }
 
-  const Sim = { solveSavings, solveMonths, mulberry32, expectedReturn, portfolioSigmaMonthly, orderFee, transferNet, schedule, simulate, monteCarlo, buyPlan, backtest };
+  const Sim = { BROKERS, COST_KEYS, yearCost, affinity, solveSavings, solveMonths, mulberry32, expectedReturn, portfolioSigmaMonthly, orderFee, transferNet, schedule, simulate, monteCarlo, buyPlan, backtest };
   if (typeof module !== "undefined" && module.exports) module.exports = Sim;
   root.Sim = Sim;
 })(typeof window !== "undefined" ? window : globalThis);
