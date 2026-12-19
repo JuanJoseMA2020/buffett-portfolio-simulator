@@ -438,11 +438,31 @@ def main():
             prices[t] = px
         time.sleep(0.4)
 
+    # Datos previos por ticker: si una fuente falla hoy (p. ej. límite de Tiingo), se reutilizan.
+    prev_market = {h["ticker"]: h["market"] for h in (previous or {}).get("holdings", []) if h.get("ticker") and h.get("market")}
+    prev_market.update((previous or {}).get("benchmarks", {}))
+    prev_series = (previous or {}).get("series", {})
+    stale = []
+
     for h in holdings:
         px = prices.get(h.get("ticker"))
         h["market"] = stats(px) if px else None
+        if not px and h.get("ticker") in prev_market:
+            h["market"] = {**prev_market[h["ticker"]], "stale": True}
+            stale.append(h["ticker"])
         if px and not h.get("name"):
             h["name"] = px.get("name")
+    benchmarks = {b: stats(prices[b]) for b in BENCHMARKS if b in prices}
+    for b in BENCHMARKS:
+        if b not in benchmarks and b in prev_market:
+            benchmarks[b] = {**prev_market[b], "stale": True}
+            stale.append(b)
+    series = {t: [[d, round(a, 4)] for d, a, _ in px["series"]] for t, px in prices.items()}
+    for t in stale:
+        if t not in series and t in prev_series:
+            series[t] = prev_series[t]
+    if stale:
+        log(f"   Reutilizando datos anteriores para: {stale}")
 
     log("4) FX…")
     fx = fetch_fx() or (previous or {}).get("fx")
@@ -454,8 +474,8 @@ def main():
         "total_value_usd": total,
         "holdings": holdings,
         "exited": exited,
-        "benchmarks": {b: stats(prices[b]) for b in BENCHMARKS if b in prices},
-        "series": {t: [[d, round(a, 4)] for d, a, _ in px["series"]] for t, px in prices.items()},
+        "benchmarks": benchmarks,
+        "series": series,
         "fx": fx,
         "sources": [
             "SEC EDGAR (13F-HR de Berkshire Hathaway, CIK 0001067983)",
@@ -467,8 +487,10 @@ def main():
     missing = [h["issuer"] for h in holdings if not h.get("market")]
     if missing:
         log(f"   Sin precios para: {missing}")
-    if sum(1 for h in holdings if h.get("market")) < max(3, len(holdings) // 2):
-        raise SystemExit("Muy pocos precios descargados; no se sobrescribe el archivo.")
+    with_ticker = [h for h in holdings if h.get("ticker")]
+    priced = sum(1 for h in with_ticker if h.get("market"))
+    if priced < max(3, int(len(with_ticker) * 0.9)):
+        raise SystemExit(f"Solo {priced}/{len(with_ticker)} posiciones con precio; no se sobrescribe el archivo.")
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")))
     log(f"OK -> {OUT} ({len(holdings)} posiciones, {len(prices)} series)")
