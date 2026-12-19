@@ -247,10 +247,34 @@ def resolve_tickers(holdings):
 
 
 # ----------------------------------------------------------------------------- precios
+TIINGO_KEY = os.environ.get("TIINGO_API_KEY", "").strip()
+
+
+def tiingo_monthly(ticker):
+    """Tiingo (API pública documentada, plan gratuito con llave): precios mensuales ajustados + dividendos."""
+    if not TIINGO_KEY:
+        raise RuntimeError("sin TIINGO_API_KEY")
+    today = datetime.now(timezone.utc)
+    url = (f"https://api.tiingo.com/tiingo/daily/{ticker.lower()}/prices"
+           f"?startDate={today.year - 10}-{today.month:02d}-01&resampleFreq=monthly")
+    rows = json.loads(http(url, ua=SEC_UA, retries=2,
+                           headers={"Authorization": f"Token {TIINGO_KEY}", "Content-Type": "application/json"}).decode())
+    series, divs = [], []
+    for r in rows:
+        if r.get("adjClose") is None or r.get("close") is None:
+            continue
+        series.append([r["date"][:7], float(r["adjClose"]), float(r["close"])])
+        if r.get("divCash"):
+            divs.append((datetime.strptime(r["date"][:10], "%Y-%m-%d").replace(tzinfo=timezone.utc).timestamp(), float(r["divCash"])))
+    if not series:
+        raise RuntimeError("Tiingo sin datos")
+    return {"series": series, "dividends": divs, "price": series[-1][2], "name": None, "source": "tiingo"}
+
+
 def yahoo_monthly(ticker):
     url = (f"https://query1.finance.yahoo.com/v8/finance/chart/{ticker}"
            f"?range=10y&interval=1mo&events=div%2Csplit&includeAdjustedClose=true")
-    j = json.loads(http(url, ua=BROWSER_UA).decode())
+    j = json.loads(http(url, ua=BROWSER_UA, retries=1).decode())
     res = j["chart"]["result"][0]
     ts = res.get("timestamp") or []
     q = res["indicators"]
@@ -275,7 +299,7 @@ def yahoo_monthly(ticker):
 
 def stooq_monthly(ticker):
     sym = ticker.lower().replace("-", ".") if "-" in ticker else ticker.lower()
-    raw = http(f"https://stooq.com/q/d/l/?s={sym}.us&i=m", ua=BROWSER_UA).decode()
+    raw = http(f"https://stooq.com/q/d/l/?s={sym}.us&i=m", ua=BROWSER_UA, retries=1).decode()
     rows = list(csv.DictReader(io.StringIO(raw)))
     if not rows or "Close" not in rows[0]:
         raise RuntimeError("Stooq sin datos")
@@ -313,14 +337,24 @@ def stats(px):
     return out
 
 
+SOURCE_FAILS = {}  # fallos consecutivos por fuente (corta-circuito)
+
+
 def fetch_prices(ticker):
-    for fn in (yahoo_monthly, stooq_monthly):
+    for fn in (tiingo_monthly, yahoo_monthly, stooq_monthly):
+        name = fn.__name__
+        if SOURCE_FAILS.get(name, 0) >= 3:
+            continue
         try:
             px = fn(ticker)
             if px["series"]:
+                SOURCE_FAILS[name] = 0
                 return px
         except Exception as e:  # noqa: BLE001
-            log(f"  {fn.__name__}({ticker}) falló: {e}")
+            SOURCE_FAILS[name] = SOURCE_FAILS.get(name, 0) + 1
+            log(f"  {name}({ticker}) falló: {str(e)[:160]}")
+            if SOURCE_FAILS[name] == 3:
+                log(f"  -> {name} desactivada en esta ejecución (3 fallos seguidos)")
     return None
 
 
@@ -426,7 +460,7 @@ def main():
         "sources": [
             "SEC EDGAR (13F-HR de Berkshire Hathaway, CIK 0001067983)",
             "OpenFIGI (CUSIP→ticker) / SEC company_tickers.json",
-            "Yahoo Finance chart API (fallback Stooq)",
+            "Tiingo (precios ajustados y dividendos; respaldo: Yahoo Finance, Stooq)",
             "open.er-api.com (tipos de cambio)",
         ],
     }

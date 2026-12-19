@@ -8,19 +8,21 @@ Sitio estático (GitHub Pages) que simula un plan de **ahorro constante (% del i
 - **Mis activos actuales:** registro local (localStorage) valorizado a precio de mercado. Se puede sumar al capital inicial.
 - Exportación a CSV, enlace con parámetros, modo oscuro.
 
-## Datos (APIs públicas, sin llaves)
+## Datos (APIs públicas)
 El workflow `.github/workflows/update-and-deploy.yml` corre cada día hábil a las 22:23 UTC y ejecuta `scripts/update_data.py`:
 
 | Dato | Fuente |
 |---|---|
 | Posiciones 13F (actual y anterior) | SEC EDGAR, `data.sec.gov` (CIK 0001067983) |
 | CUSIP → ticker | OpenFIGI (alternativa: `company_tickers.json` de la SEC) |
-| Precios mensuales ajustados y dividendos | Yahoo Finance chart API (alternativa: Stooq) |
+| Precios mensuales ajustados y dividendos | Tiingo (llave gratuita, secret `TIINGO_API_KEY`); respaldo: Yahoo Finance |
 | Tipos de cambio | open.er-api.com |
 
 Si una fuente falla, el sitio se publica igual con los últimos datos válidos.
 
-Opcional: crea el secret `SEC_USER_AGENT` (p. ej. `TuNombre tu@correo.com`), como pide la SEC para el acceso automatizado.
+**Secrets necesarios** (Settings → Secrets and variables → Actions):
+- `TIINGO_API_KEY`: llave gratuita de https://www.tiingo.com (Yahoo bloquea las IPs de GitHub Actions).
+- `SEC_USER_AGENT` con tu nombre y correo (p. ej. `TuNombre tu@correo.com`). La SEC lo exige y sin él responde 403.
 Si algún CUSIP queda mal mapeado, corrígelo en `data/ticker_overrides.json`.
 
 ## Limitaciones
