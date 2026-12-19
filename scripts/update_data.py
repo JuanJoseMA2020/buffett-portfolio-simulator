@@ -47,8 +47,8 @@ def log(*a):
     print(*a, file=sys.stderr, flush=True)
 
 
-def http(url, *, ua=SEC_UA, data=None, headers=None, retries=4, timeout=30):
-    h = {"User-Agent": ua, "Accept-Encoding": "identity", "Accept": "application/json, text/xml, */*"}
+def http(url, *, ua=None, data=None, headers=None, retries=4, timeout=30):
+    h = {"User-Agent": ua or SEC_UA, "Accept-Encoding": "identity", "Accept": "application/json, text/xml, */*"}
     if headers:
         h.update(headers)
     last = None
@@ -68,6 +68,35 @@ def http(url, *, ua=SEC_UA, data=None, headers=None, retries=4, timeout=30):
             last = e
             time.sleep(2 ** i)
     raise RuntimeError(f"Fallo al descargar {url}: {last}")
+
+
+def pick_sec_ua():
+    """Prueba formatos de User-Agent contra la SEC y registra la respuesta (diagnóstico de 403)."""
+    global SEC_UA
+    repo = os.environ.get("GITHUB_REPOSITORY", "local/buffett-portfolio-simulator")
+    owner = repo.split("/")[0]
+    cands = [c for c in [
+        os.environ.get("SEC_USER_AGENT"),
+        f"BuffettPortfolioSimulator {owner}@users.noreply.github.com",
+        f"{owner} BuffettPortfolioSimulator/1.0 (+https://github.com/{repo}) {owner}@users.noreply.github.com",
+        "BuffettPortfolioSimulator github-actions-bot@users.noreply.github.com",
+    ] if c]
+    url = f"https://data.sec.gov/submissions/CIK{CIK}.json"
+    for ua in cands:
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": ua, "Accept-Encoding": "identity"})
+            with urllib.request.urlopen(req, timeout=30) as r:
+                r.read(64)
+                log(f"  SEC OK con UA #{cands.index(ua) + 1}")
+                SEC_UA = ua
+                return True
+        except urllib.error.HTTPError as e:
+            body = e.read()[:300].decode("utf-8", "replace").replace("\n", " ")
+            log(f"  SEC {e.code} con UA #{cands.index(ua) + 1}: {re.sub(r'<[^>]+>', ' ', body)[:200]}")
+        except Exception as e:  # noqa: BLE001
+            log(f"  SEC error con UA #{cands.index(ua) + 1}: {e}")
+        time.sleep(1.5)
+    return False
 
 
 def http_json(url, **kw):
@@ -312,6 +341,7 @@ def main():
     previous = json.loads(OUT.read_text()) if OUT.exists() else None
 
     log("1) SEC EDGAR: listando 13F-HR…")
+    pick_sec_ua()
     filings = list_13f_filings()
     if not filings:
         raise SystemExit("No hay 13F-HR")
