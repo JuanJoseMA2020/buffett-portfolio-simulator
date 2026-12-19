@@ -22,6 +22,7 @@
       <span class="logo" aria-hidden="true"></span>
       <span class="brand-t">Frente<b>Buffett</b></span>
     </div>
+    <a href="#ayuda" data-view="ayuda" class="sec help-link"><svg viewBox="0 0 24 24"><path d="M4 4h12a4 4 0 0 1 4 4v12H8a4 4 0 0 1-4-4zM8 9h8M8 13h6"/></svg><span>Cómo usar</span></a>
     <a href="#inicio" data-view="inicio"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Inicio</span></a>
     <a href="#comprar" data-view="comprar"><svg viewBox="0 0 24 24"><path d="M6 6h15l-2 8H8L6 3H3M9 20a1 1 0 1 0 0-.01M18 20a1 1 0 1 0 0-.01"/></svg><span>Comprar</span></a>
     <a href="#cartera" data-view="cartera"><svg viewBox="0 0 24 24"><path d="M3 7h18v13H3zM3 7l2-3h14l2 3M16 13h2"/></svg><span>Mi cartera</span></a>
@@ -39,6 +40,7 @@
     <section class="view" id="view-inicio" aria-labelledby="h-inicio">
       <header class="vh"><div><p class="eyebrow">Tu panel</p><h1 id="h-inicio">Hola 👋 así va tu frente Buffett</h1></div></header>
 
+      <div class="alert info welcome" id="welcome" hidden><span class="ic">👋</span><div><b>¿Primera vez aquí?</b> En 5 minutos te explicamos cómo funciona todo, paso a paso. <a href="#ayuda">Ver cómo usar la página →</a></div><button class="x" id="welcome-x" aria-label="Cerrar">✕</button></div>
       <div id="alerts" class="alerts"></div>
       <div class="hero card glow">
         <p class="hero-k" id="hero-k">En 8 años podrías tener</p>
@@ -154,7 +156,7 @@
 
     <!-- ======================= BUFFETT ======================= -->
     <section class="view" id="view-buffett" aria-labelledby="h-buffett" hidden>
-      <header class="vh"><div><p class="eyebrow">Lo que tiene Berkshire Hathaway</p><h1 id="h-buffett">El portafolio de Buffett</h1></div></header>
+      <header class="vh"><div><p class="eyebrow">El legado de Warren Buffett</p><h1 id="h-buffett">El portafolio de Berkshire Hathaway</h1></div></header>
       <article class="card"><p id="brk-intro" class="lead"></p></article>
       <div class="brk-list" id="brk-list"></div>
     </section>
@@ -200,12 +202,135 @@
     <section class="view" id="view-mas" aria-labelledby="h-mas" hidden>
       <header class="vh"><div><p class="eyebrow">Más herramientas</p><h1 id="h-mas">Más</h1></div></header>
       <div class="more-grid">
+        <a class="card more" href="#ayuda" style="grid-column:1/-1;border-color:rgba(34,211,238,.4)"><b>📖 Cómo usar esta página</b><small>Paso a paso, glosario y preguntas frecuentes</small></a>
         <a class="card more" href="#buffett"><b>📊 Portafolio de Buffett</b><small>Qué tiene y qué movió este trimestre</small></a>
         <a class="card more" href="#lab"><b>🧪 Laboratorio</b><small>Crisis, pausas y ahorro extra</small></a>
         <a class="card more" href="#plan"><b>⚙️ Mi plan</b><small>Sueldo, ahorro, metas y estrategia</small></a>
         <a class="card more" href="#guia"><b>📘 Guía</b><small>App, costos, impuestos y por qué no Yahoo</small></a>
       </div>
       <p class="note" id="install-hint">💡 Instálala: en el menú de tu navegador elige «Agregar a pantalla de inicio». Abre como una app y funciona sin internet.</p>
+    </section>
+
+    <!-- ======================= CÓMO USAR ======================= -->
+    <section class="view" id="view-ayuda" aria-labelledby="h-ayuda" hidden>
+      <header class="vh"><div><p class="eyebrow">Manual de uso</p><h1 id="h-ayuda">Cómo usar Frente Buffett</h1></div></header>
+
+      <article class="card help-intro glow">
+        <p class="lead"><b>En una frase:</b> separas cada mes un porcentaje de tu sueldo y, cada 3 meses, lo inviertes en las mismas empresas que tiene Berkshire Hathaway, la empresa de Warren Buffett. Esta página te dice <b>cuánto pasar, qué comprar y cuándo</b>, y lleva tu registro. Tú compras en tu app de inversión. La página nunca toca tu dinero.</p>
+        <nav class="toc" aria-label="Contenido">
+          <a href="#h-a1">1. Antes de empezar</a><a href="#h-a2">2. Configura tu plan</a><a href="#h-a3">3. Tu primera compra</a><a href="#h-a4">4. Cada 3 meses</a><a href="#h-a5">5. Una vez al año</a><a href="#h-a6">6. Qué hay en cada sección</a><a href="#h-a7">Palabras raras</a><a href="#h-a8">Preguntas frecuentes</a>
+        </nav>
+      </article>
+
+      <article class="card prose help" id="h-a1">
+        <h2><span class="hn">1</span> Antes de empezar (una sola vez)</h2>
+        <ol class="checks">
+          <li><b>Ten un fondo de emergencia</b>: unos 3 a 6 meses de gastos en una cuenta de ahorro normal. Invierte solo plata que no vayas a necesitar en varios años.</li>
+          <li><b>Abre tu cuenta en Interactive Brokers (IBKR).</b> Escribe tú mismo la dirección de su web oficial; no uses enlaces de anuncios. Elige cuenta individual, plan <b>IBKR Pro</b> y comisión <b>Tiered</b>. Te pedirán cédula, dirección y datos de empleo. La aprobación suele tardar unos días.</li>
+          <li><b>Firma el formulario W-8BEN</b> durante el registro. Le dice a EE. UU. que eres inversionista extranjero.</li>
+          <li><b>Activa la compra de fracciones de acción</b> en la configuración de permisos de tu cuenta, si no viene activada. Así puedes comprar, por ejemplo, US$50 de Apple aunque una acción cueste más.</li>
+          <li><b>Instala esta página en tu celular:</b> ábrela en el navegador y elige «Agregar a pantalla de inicio» (en iPhone: botón Compartir → «Agregar a inicio»). Queda como una app.</li>
+        </ol>
+      </article>
+
+      <article class="card prose help" id="h-a2">
+        <h2><span class="hn">2</span> Configura tu plan (5 minutos)</h2>
+        <p>Entra a <a href="#plan">Mi plan</a> y llena esto:</p>
+        <div class="kv">
+          <div><b>¿Cuánto ganas al mes?</b><span>Tu ingreso neto, lo que te llega a la cuenta.</span></div>
+          <div><b>¿Qué parte vas a invertir?</b><span>Empieza con un número que puedas sostener siempre. Es mejor el 10 % fijo que el 30 % por dos meses.</span></div>
+          <div><b>¿Por cuántos años?</b><span>Mínimo 5. Viene en 8.</span></div>
+          <div><b>¿Qué vas a comprar?</b><span>«Las 5 favoritas» copia las 5 acciones más grandes de Berkshire. «Berkshire directo» es una sola acción que ya lo contiene todo, incluso los negocios privados. Si dudas, mira la comparación en Inicio.</span></div>
+          <div><b>¿Cada cuánto compras?</b><span>Cada 3 meses es lo recomendado: cada giro internacional cuesta, así que conviene juntar.</span></div>
+          <div><b>Día de pago y mes de inicio</b><span>La página te pondrá la fecha de compra el día después de tu pago.</span></div>
+          <div><b>Meta (opcional)</b><span>Por ejemplo, 300 millones para la cuota de una casa. Te dice qué % necesitas ahorrar y en cuánto tiempo llegas.</span></div>
+        </div>
+        <p class="tip">💡 No toques los «Ajustes avanzados» al principio: ya traen valores realistas para Colombia.</p>
+      </article>
+
+      <article class="card prose help" id="h-a3">
+        <h2><span class="hn">3</span> Tu primera compra, paso a paso</h2>
+        <ol class="steps-v">
+          <li><b>Abre <a href="#comprar">Comprar</a>.</b> Arriba ves cuántos pesos pasar y cuántos dólares te llegan después de los costos.</li>
+          <li><b>Haz la transferencia internacional</b> desde tu banco a IBKR, con los datos de depósito que te da IBKR (menú de transferencias → depositar → transferencia bancaria en USD). Suele tardar de 1 a 3 días hábiles.</li>
+          <li><b>Cuando llegue la plata, compra en IBKR</b> lo que dice la lista, acción por acción:
+            <ul>
+              <li>Busca el símbolo (ej.: <b>AAPL</b> para Apple).</li>
+              <li>Toca <b>Comprar</b> y elige comprar por <b>monto en dólares</b> (ej.: US$290,50).</li>
+              <li>Tipo de orden: <b>Limitada</b>, con un precio igual o un poquito mayor al actual. Así nunca pagas un precio loco por un salto momentáneo.</li>
+              <li>Hazlo en horario de bolsa: <b>8:30 a.m. a 3:00 p.m.</b> hora Colombia (de marzo a noviembre, 7:30 a.m. a 2:00 p.m.).</li>
+            </ul>
+          </li>
+          <li><b>Vuelve aquí y toca «Ya compré esto».</b> Elige cómo te sientes (😌 😬 🤑) y, si quieres, escribe por qué compras. Eso alimenta tu <a href="#bitacora">Bitácora</a>.</li>
+        </ol>
+        <p class="tip">💡 Si compraste montos un poco distintos, entra a <a href="#cartera">Mi cartera</a> y corrige o agrega la compra a mano. Lo importante es que coincida con lo que tienes de verdad en IBKR.</p>
+      </article>
+
+      <article class="card prose help" id="h-a4">
+        <h2><span class="hn">4</span> Cada 3 meses (10 minutos)</h2>
+        <ol class="checks">
+          <li>Te llega el aviso en <a href="#inicio">Inicio</a>: <i>«Te toca comprar»</i>.</li>
+          <li>Repites el paso 3: transferir → comprar → «Ya compré esto».</li>
+          <li><b>La lista cambia sola:</b> si una acción quedó por debajo de su peso, la página le asigna más plata. Así tu cartera se mantiene equilibrada sin que vendas nada.</li>
+          <li>Mira <b>«¿Voy bien?»</b> en Inicio. Si te saltaste una compra, no pasa nada: retoma en la siguiente.</li>
+          <li>Si Berkshire publicó un reporte nuevo (lo hace cada trimestre), verás un aviso. <b>No tienes que vender nada:</b> la página ajusta las compras futuras.</li>
+        </ol>
+      </article>
+
+      <article class="card prose help" id="h-a5">
+        <h2><span class="hn">5</span> Una vez al año</h2>
+        <ol class="checks">
+          <li><b>Declaración de renta:</b> en <a href="#cartera">Mi cartera</a> → «Resumen para tu declaración de renta», elige el año, escribe la TRM del 31 de diciembre y descarga el CSV para tu contador.</li>
+          <li><b>Descarga un respaldo</b> (Mi cartera → Descargar respaldo) y guárdalo en tu correo o en la nube.</li>
+          <li><b>Revisa tu plan:</b> si te subieron el sueldo, sube tu ahorro en <a href="#plan">Mi plan</a>.</li>
+          <li><b>Relee tu bitácora.</b> En serio: ver lo que pensabas hace un año es la mejor clase de inversión que existe.</li>
+        </ol>
+      </article>
+
+      <article class="card prose help" id="h-a6">
+        <h2><span class="hn">6</span> Qué hay en cada sección</h2>
+        <div class="kv">
+          <div><b>🏠 Inicio</b><span>Cuánto tendrías, si vas al día, tu próxima compra, costos e ingreso pasivo.</span></div>
+          <div><b>🛒 Comprar</b><span>Cuánto transferir y qué comprar exactamente. El botón «Ya compré esto».</span></div>
+          <div><b>👛 Mi cartera</b><span>Lo que tienes, cuánto ganas, historial, respaldo y resumen para la renta.</span></div>
+          <div><b>📓 Bitácora</b><span>Tu diario: compras, notas, logros y reportes de Berkshire. Te muestra cómo te fue según tu estado de ánimo.</span></div>
+          <div><b>📊 Buffett</b><span>Las empresas de Berkshire, cuánto pesa cada una y qué compró o vendió el último trimestre.</span></div>
+          <div><b>🧪 Laboratorio</b><span>Ensaya una crisis antes de vivirla y mira cuánto cuesta entrar en pánico.</span></div>
+          <div><b>⚙️ Mi plan</b><span>Tus números, la estrategia y la meta.</span></div>
+          <div><b>📘 Guía</b><span>La app recomendada, costos, impuestos y por qué no Yahoo o Google Finance.</span></div>
+        </div>
+      </article>
+
+      <article class="card prose help" id="h-a7">
+        <h2>📚 Palabras raras, en simple</h2>
+        <div class="kv">
+          <div><b>Acción</b><span>Un pedacito de una empresa. Si la empresa gana, tu pedacito vale más.</span></div>
+          <div><b>Símbolo (ticker)</b><span>El «apodo» de la acción en la bolsa: AAPL = Apple, KO = Coca-Cola.</span></div>
+          <div><b>Fracción</b><span>Comprar parte de una acción, por ejemplo 0,25.</span></div>
+          <div><b>Dividendo</b><span>Parte de la ganancia que la empresa te paga en efectivo. EE. UU. retiene el 30 %.</span></div>
+          <div><b>BRK-B</b><span>La acción de Berkshire Hathaway. Comprarla es ser socio de toda la empresa.</span></div>
+          <div><b>13F</b><span>El reporte que Berkshire entrega cada 3 meses al gobierno de EE. UU. (la SEC) con las acciones que tiene. De ahí salen los datos.</span></div>
+          <div><b>Giro internacional</b><span>Transferencia de tu banco en Colombia a tu cuenta en el exterior. Cobra comisión y un cambio de dólar un poco peor.</span></div>
+          <div><b>TRM</b><span>El precio oficial del dólar en Colombia, publicado cada día.</span></div>
+          <div><b>Ganancia ocasional</b><span>El impuesto en Colombia (15 %) sobre lo que ganas al vender algo que tuviste más de 2 años.</span></div>
+          <div><b>Orden limitada</b><span>Le dices al bróker «compra, pero sin pagar más de este precio».</span></div>
+          <div><b>Regla del 4 %</b><span>Referencia histórica: retirar el 4 % al año de tu inversión suele no acabarla.</span></div>
+        </div>
+      </article>
+
+      <article class="card prose help faq" id="h-a8">
+        <h2>❓ Preguntas frecuentes</h2>
+        <details><summary>¿Esta página compra por mí o tiene acceso a mi dinero?</summary><p><b>No.</b> Solo calcula y lleva tu registro. Nunca escribas aquí tu usuario ni tu clave de IBKR ni de tu banco. Esta página jamás te los va a pedir.</p></details>
+        <details><summary>¿Dónde quedan guardados mis datos?</summary><p>Solo en tu celular o computador, dentro del navegador. No hay cuentas ni servidores con tu información. Por eso, si borras los datos del navegador o cambias de celular, se pierden, salvo que hayas descargado un respaldo.</p></details>
+        <details><summary>¿Cómo paso mis datos a otro celular?</summary><p>En el actual: Mi cartera → Descargar respaldo. Envíate ese archivo. En el nuevo: Mi cartera → Cargar respaldo.</p></details>
+        <details><summary>Warren Buffett murió. ¿Sigue teniendo sentido?</summary><p>Lo que copias es el portafolio de <b>Berkshire Hathaway</b>, la empresa que él construyó. Berkshire sigue funcionando, ahora dirigida por Greg Abel (CEO desde enero de 2026) y su equipo, y sigue publicando su reporte cada trimestre. La página lo lee automáticamente. Las acciones que ves hoy son las que dejó Buffett. Los cambios futuros los decidirá ese equipo. Si prefieres no depender de esos cambios, la opción «Berkshire directo (BRK-B)» te hace socio de toda la empresa, que es justamente lo que Buffett tenía: casi toda su fortuna estaba en acciones de Berkshire.</p></details>
+        <details><summary>¿Los precios son en tiempo real?</summary><p>No. Se actualizan solos una vez cada día hábil, después del cierre de la bolsa. Para un plan de años es suficiente. El precio exacto lo ves en IBKR al comprar.</p></details>
+        <details><summary>¿Qué pasa si me salto una compra?</summary><p>Nada grave. «¿Voy bien?» te mostrará la diferencia. En tu próxima compra puedes pasar un poco más (en Comprar puedes cambiar el monto) y la página reparte todo.</p></details>
+        <details><summary>¿Y si el mercado se cae 30 %?</summary><p>Va a pasar en algún momento: es normal. Si sigues comprando, compras las mismas empresas más baratas. Prueba en el <a href="#lab">Laboratorio</a> cuánto te costaría parar por miedo, y escribe en tu bitácora lo que sientes ese día.</p></details>
+        <details><summary>¿Cuándo debo vender?</summary><p>La idea es no vender durante el plan. Vende cuando necesites la plata para tu meta. Si vendes antes de 2 años, la ganancia se suma a tu renta. Si es después, pagas ganancia ocasional (15 %). Consulta a un contador antes.</p></details>
+        <details><summary>¿Puedo usar otra app distinta a IBKR?</summary><p>Sí. Cambia los costos en Mi plan → Ajustes avanzados (comisión mínima, costo del giro, diferencia en el cambio) y todo se recalcula.</p></details>
+        <details><summary>¿Qué tan confiables son las proyecciones?</summary><p>Son estimaciones con supuestos prudentes, no promesas. Por eso ves tres escenarios (mal, probable, bien). Lo único seguro es que el que no invierte no gana nada, y el que abandona en la crisis suele perder.</p></details>
+      </article>
     </section>
 
     <!-- ======================= PLAN ======================= -->
@@ -324,7 +449,7 @@
         <h3>Ojo con esto</h3>
         <ul>
           <li>Las proyecciones no son promesas. Una acción puede caer 30–50 % en un mal año.</li>
-          <li>Buffett reporta lo que compra cada 3 meses, con unos 45 días de retraso, y no muestra todo (solo acciones de EE. UU.).</li>
+          <li>Berkshire reporta lo que tiene cada 3 meses, con unos 45 días de retraso, y no muestra todo (solo acciones de EE. UU.).</li>
           <li>Invierte solo plata que no vayas a necesitar en varios años, y ten antes un fondo de emergencia.</li>
           <li>Esta página es una herramienta de referencia y educación, no asesoría financiera personalizada.</li>
         </ul>

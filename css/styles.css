@@ -377,3 +377,29 @@ textarea:focus { border-color: rgba(34,211,238,.6); box-shadow: 0 0 0 3px rgba(3
 .tbl-mini th:first-child, .tbl-mini td:first-child { text-align: left; }
 .tbl-mini tfoot td { font-weight: 700; border-top: 1px solid var(--line-2); border-bottom: 0; }
 .scroll-x { overflow-x: auto; }
+
+/* ================= manual de uso ================= */
+.help-intro .lead { font-size: 15.5px; line-height: 1.6; position: relative; z-index: 1; }
+.toc { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; position: relative; z-index: 1; }
+.toc a { font-size: 13px; padding: 6px 11px; border-radius: 999px; border: 1px solid var(--line-2); text-decoration: none; color: var(--text); background: rgba(0,0,0,.25); }
+.toc a:hover { border-color: rgba(34,211,238,.6); }
+.help { scroll-margin-top: 16px; }
+.help h2 { display: flex; align-items: center; gap: 10px; font-size: 18px; margin-bottom: 10px; }
+.hn { width: 30px; height: 30px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 14px; font-weight: 800; color: #0a0f1f; background: var(--grad); flex: none; }
+.checks { list-style: none; padding-left: 0 !important; counter-reset: c; }
+.checks li { position: relative; padding-left: 34px; margin: 12px 0 !important; }
+.checks li::before { counter-increment: c; content: counter(c); position: absolute; left: 0; top: 0; width: 24px; height: 24px; border-radius: 8px; display: grid; place-items: center; font-size: 12px; font-weight: 700; color: var(--cyan); border: 1px solid rgba(34,211,238,.4); background: rgba(34,211,238,.08); }
+.steps-v > li { margin: 12px 0 !important; }
+.steps-v ul { margin-top: 6px; }
+.kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; margin-top: 8px; }
+.kv > div { display: flex; flex-direction: column; gap: 3px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); background: rgba(0,0,0,.2); }
+.kv b { color: var(--text); }
+.kv span { color: var(--text-2); font-size: 13.5px; }
+.tip { border-left: 3px solid var(--cyan); padding: 8px 12px; background: rgba(34,211,238,.06); border-radius: 0 10px 10px 0; }
+.faq details { border: 1px solid var(--line); border-radius: 12px; padding: 0 14px; margin: 8px 0; background: rgba(0,0,0,.18); }
+.faq summary { cursor: pointer; padding: 12px 0; font-weight: 600; color: var(--text); list-style: none; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::before { content: "+ "; color: var(--cyan); font-weight: 700; }
+.faq details[open] summary::before { content: "− "; }
+.faq details p { margin: 0 0 12px; }
+.nav a.help-link { margin-bottom: 8px; border: 1px dashed rgba(34,211,238,.35); }

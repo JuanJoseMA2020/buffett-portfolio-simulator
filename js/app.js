@@ -36,12 +36,13 @@
   const today = () => new Date().toISOString().slice(0, 10);
 
   // ---------------------------------------------------------------- navegación
-  const VIEWS = ["inicio", "comprar", "cartera", "bitacora", "buffett", "lab", "plan", "guia", "mas"];
+  const VIEWS = ["inicio", "comprar", "cartera", "bitacora", "buffett", "lab", "plan", "guia", "mas", "ayuda"];
   function route() {
     const v = (location.hash.replace("#", "") || "inicio").split("?")[0];
+    if (v.startsWith("h-")) { const t = document.getElementById(v); if (t) { if ($("#view-ayuda").hidden) { VIEWS.forEach(x => { $("#view-" + x).hidden = x !== "ayuda"; }); } t.scrollIntoView({ behavior: "smooth" }); } return; }
     const view = VIEWS.includes(v) ? v : "inicio";
     VIEWS.forEach(x => { $("#view-" + x).hidden = x !== view; });
-    $$(".nav a").forEach(a => a.classList.toggle("on", a.dataset.view === view || (a.dataset.view === "mas" && ["buffett", "lab", "plan", "guia"].includes(view))));
+    $$(".nav a").forEach(a => a.classList.toggle("on", a.dataset.view === view || (a.dataset.view === "mas" && ["buffett", "lab", "plan", "guia", "ayuda"].includes(view))));
     window.scrollTo({ top: 0, behavior: "instant" in window ? "instant" : "auto" });
     render();
   }
@@ -378,7 +379,7 @@
   function renderBuffett(R) {
     const f = DATA.filing, uni = universe(), mine = new Set(R.assets.map(a => a.ticker));
     const [y, m, d] = f.report_date.split("-").map(Number);
-    $("#brk-intro").innerHTML = `Según su último reporte oficial a la SEC (trimestre que terminó el <b>${fmtDate(new Date(y, m - 1, d))}</b>), Berkshire tiene <b>${usd(DATA.total_value_usd / 1e9, 0)} mil millones</b> en acciones de EE. UU. Las tarjetas marcadas en azul son las que estás comprando. <a href="${esc(f.url)}" target="_blank" rel="noopener">Ver el reporte original</a>.`;
+    $("#brk-intro").innerHTML = `<b>Warren Buffett murió el 1 de diciembre de 2026, a los 96 años.</b> Lo que ves aquí es el portafolio de <b>Berkshire Hathaway</b>, la empresa que él construyó durante casi 60 años. Desde enero de 2026 la dirige Greg Abel, el sucesor que el mismo Buffett eligió, con su equipo de inversión. Estas acciones son el legado de Buffett, y los cambios de ahora en adelante los decide ese equipo. La página los sigue automáticamente con cada reporte trimestral.<br><br>Según el último reporte oficial a la SEC (trimestre que terminó el <b>${fmtDate(new Date(y, m - 1, d))}</b>), Berkshire tiene <b>${usd(DATA.total_value_usd / 1e9, 0)} mil millones</b> en acciones de EE. UU. Las tarjetas marcadas en azul son las que estás comprando. <a href="${esc(f.url)}" target="_blank" rel="noopener">Ver el reporte original</a>.`;
     const badge = (c, cp) => c === "AUMENTÓ" ? `<span class="badge up">▲ Compró más${cp ? " " + pct(cp) : ""}</span>` : c === "REDUJO" ? `<span class="badge down">▼ Vendió parte${cp ? " " + pct(Math.abs(cp)) : ""}</span>` : c === "NUEVA" ? `<span class="badge new">★ Nueva</span>` : `<span class="badge">= Sin cambios</span>`;
     const cards = uni.map((a, i) => {
       const mk = a.market;
@@ -531,15 +532,15 @@
     const out = [], dismissed = new Set(load(LS_DISMISS, [])), seen = load(LS_SEEN, {});
     const f = DATA.filing, owned = new Set(portfolio().rows.map(r => r.ticker));
     if (!seen.filing) { seen.filing = f.accession; save(LS_SEEN, seen); } // primera visita: nada que avisar
-    if (seen.filing !== f.accession) out.push({ id: "f-" + f.accession, cls: "info", ic: "📰", html: `<b>Buffett publicó un reporte nuevo</b> (trimestre al ${esc(f.report_date)}). Mira qué movió en <a href="#buffett">Buffett</a>.` });
+    if (seen.filing !== f.accession) out.push({ id: "f-" + f.accession, cls: "info", ic: "📰", html: `<b>Berkshire publicó un reporte nuevo</b> (trimestre al ${esc(f.report_date)}). Mira qué movió en <a href="#buffett">Buffett</a>.` });
     for (const h of DATA.holdings) {
       if (!h.ticker || !owned.has(h.ticker) || !h.change || h.change === "SIN CAMBIO") continue;
       const v = h.change === "AUMENTÓ" ? `compró más ${esc(h.ticker)}` : h.change === "REDUJO" ? `vendió parte de su ${esc(h.ticker)}${h.change_pct ? ` (${pct(Math.abs(h.change_pct))})` : ""}` : `empezó a comprar ${esc(h.ticker)}`;
-      out.push({ id: `c-${f.accession}-${h.ticker}`, cls: h.change === "REDUJO" ? "warn" : "good", ic: h.change === "REDUJO" ? "📉" : "📈", html: `<b>Buffett ${v}</b>, que tú tienes. No hace falta copiarlo de inmediato: él maneja miles de millones y a veces vende por impuestos o tamaño.` });
+      out.push({ id: `c-${f.accession}-${h.ticker}`, cls: h.change === "REDUJO" ? "warn" : "good", ic: h.change === "REDUJO" ? "📉" : "📈", html: `<b>Berkshire ${v}</b>, que tú tienes. No hace falta copiarlo de inmediato: Berkshire mueve miles de millones y a veces vende por impuestos, por tamaño o para tener efectivo.` });
     }
     for (const e of DATA.exited || []) {
       const t = (DATA.holdings.find(h => h.cusip === e.cusip) || {}).ticker;
-      if (t && owned.has(t)) out.push({ id: `x-${f.accession}-${t}`, cls: "warn", ic: "🚪", html: `<b>Buffett vendió toda su posición en ${esc(e.issuer)}</b>, que tú tienes. Revisa si sigue en tu plan.` });
+      if (t && owned.has(t)) out.push({ id: `x-${f.accession}-${t}`, cls: "warn", ic: "🚪", html: `<b>Berkshire vendió toda su posición en ${esc(e.issuer)}</b>, que tú tienes. Revisa si sigue en tu plan.` });
     }
     const D = discipline(), next = purchaseDates(1)[0];
     if (D.grace) out.push({ id: "due-" + D.due.at(-1).toISOString().slice(0, 10), cls: "info", ic: "🛒", html: `<b>Te toca comprar</b> (fecha: ${fmtDate(D.due.at(-1))}). <a href="#comprar">Ver qué comprar →</a>` });
@@ -584,7 +585,7 @@
     // Buffett
     const f = DATA.filing, owned = new Set(portfolio().rows.map(r => r.ticker));
     const moves = DATA.holdings.filter(h => h.ticker && h.change && h.change !== "SIN CAMBIO").sort((a, b) => (owned.has(b.ticker) - owned.has(a.ticker)) || b.weight - a.weight).slice(0, 6);
-    if (moves.length) events.push({ kind: "buffett", date: f.filing_date, title: `📰 Reporte de Buffett (trimestre al ${f.report_date})`, text: moves.map(h => `${h.change === "AUMENTÓ" ? "▲ Compró más" : h.change === "REDUJO" ? "▼ Vendió parte de" : "★ Nueva:"} ${nameOf(h.ticker, h.issuer)} (${h.ticker})${owned.has(h.ticker) ? " · la tienes" : ""}`).join("\n") });
+    if (moves.length) events.push({ kind: "buffett", date: f.filing_date, title: `📰 Reporte de Berkshire (trimestre al ${f.report_date})`, text: moves.map(h => `${h.change === "AUMENTÓ" ? "▲ Compró más" : h.change === "REDUJO" ? "▼ Vendió parte de" : "★ Nueva:"} ${nameOf(h.ticker, h.issuer)} (${h.ticker})${owned.has(h.ticker) ? " · la tienes" : ""}`).join("\n") });
     events.sort((a, b) => b.date.localeCompare(a.date) || (a.kind === "milestone") - (b.kind === "milestone"));
 
     // tarjetas resumen
@@ -851,6 +852,9 @@
     $("#data-chip").innerHTML = `Datos al <b>${upd.toLocaleDateString("es-CO", { day: "numeric", month: "short" })}</b> · ${upd.toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit" })}<br>Dólar: <b>${money(rateFor("COP"), "COP")}</b>`;
     $("#sources").innerHTML = (DATA.sources || []).map(s => `<li>${esc(s)}</li>`).join("");
     $("#ticker-list").innerHTML = [...new Set([...DATA.holdings.map(h => h.ticker).filter(Boolean), "BRK-B"])].map(t => `<option value="${esc(t)}">`).join("");
+    if (!load("fb.welcome.v1", false)) $("#welcome").hidden = false;
+    $("#welcome-x").addEventListener("click", () => { save("fb.welcome.v1", true); $("#welcome").hidden = true; });
+    $$('a[href="#ayuda"]').forEach(a => a.addEventListener("click", () => { save("fb.welcome.v1", true); $("#welcome").hidden = true; }));
     moodChips($("#buy-moods"), null, m => { buyMood = m; });
     moodChips($("#note-moods"), null, m => { noteMood = m; });
     route();
