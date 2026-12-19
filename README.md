@@ -3,10 +3,15 @@
 Sitio estático (GitHub Pages) que simula un plan de **ahorro constante (% del ingreso)** invertido en las acciones que tiene **Berkshire Hathaway** según su último formulario **13F** ante la SEC. El horizonte por defecto es de 8 años y todos los parámetros se pueden cambiar.
 
 ## Qué hace
-- **Parámetros:** moneda (USD, COP, EUR, MXN…), ingreso mensual, % de ahorro, crecimiento del ingreso, capital inicial, horizonte, meta, estrategia (réplica 13F, Top N ponderado o con pesos iguales, pesos personalizados, solo BRK‑B), rebalanceo, fuente de rentabilidad (CAGR a 10, 5 o 3 años, o una tasa fija) combinada con un retorno ancla, comisiones, costo anual, retención sobre dividendos, reinversión, inflación y devaluación.
-- **Resultados:** KPIs, evolución del patrimonio con banda Monte Carlo P10–P90 (volatilidad tomada de la covarianza histórica), valor real, TIR, backtest histórico contra SPY y BRK‑B, tabla de *mis activos al final* (acciones, valor y dividendos por ticker), proyección año a año y portafolio 13F con los cambios del último trimestre.
-- **Mis activos actuales:** registro local (localStorage) valorizado a precio de mercado. Se puede sumar al capital inicial.
-- Exportación a CSV, enlace con parámetros, modo oscuro.
+Una plataforma personal y simple para tener un frente de inversión con las acciones de Warren Buffett:
+- **Inicio:** cuánto podrías tener (ya con comisiones, giros e impuestos), escenarios bueno, normal y malo, próxima fecha de compra, costos y comparación con comprar solo BRK-B.
+- **Comprar:** cuánto transferir y qué acciones comprar (monto y fracciones). Tiene en cuenta lo que ya tienes. Con un botón lo registras.
+- **Mi cartera:** tus acciones, ganancia y peso real comparado con el plan, historial de compras y respaldo descargable.
+- **Buffett:** su portafolio actual y qué compró o vendió el último trimestre.
+- **Mi plan:** ingreso, % de ahorro, años, estrategia y frecuencia. Ajustes avanzados opcionales.
+- **Guía:** la app recomendada (Interactive Brokers), cómo empezar, costos e impuestos en Colombia, explicados en simple.
+
+Los datos personales se guardan solo en el navegador (localStorage).
 
 ## Datos (APIs públicas)
 El workflow `.github/workflows/update-and-deploy.yml` corre cada día hábil a las 22:23 UTC y ejecuta `scripts/update_data.py`:

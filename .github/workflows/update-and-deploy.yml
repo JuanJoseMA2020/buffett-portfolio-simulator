@@ -27,6 +27,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Descargar datos (SEC, OpenFIGI, Tiingo/Yahoo, FX)
+        if: github.event_name != 'push'
         continue-on-error: true
         timeout-minutes: 20
         env:

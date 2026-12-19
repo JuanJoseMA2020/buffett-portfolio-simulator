@@ -2,221 +2,246 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Simulador de portafolio Buffett</title>
-  <meta name="description" content="Simula un plan de ahorro constante invertido en las acciones de Berkshire Hathaway (13F de la SEC), con datos actualizados automáticamente.">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#060912">
+  <title>Frente Buffett · Mi plan de inversión</title>
+  <meta name="description" content="Tu plan de ahorro e inversión en las acciones de Warren Buffett: qué comprar, cuánto y cuándo, ya descontando comisiones e impuestos.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2322d3ee'/%3E%3Cstop offset='1' stop-color='%238b5cf6'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='32' height='32' rx='8' fill='url(%23g)'/%3E%3Cpath d='M8 22l5-6 4 3 7-9' stroke='white' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
   <link rel="stylesheet" href="css/styles.css">
 </head>
 <body>
-<div class="viz-root">
-  <header class="top">
-    <div>
-      <h1>Simulador de portafolio Buffett</h1>
-      <p class="sub">Ahorro constante invertido en las posiciones de Berkshire Hathaway según su último 13F ante la SEC.</p>
+<div class="bg-grid" aria-hidden="true"></div>
+<div class="app">
+  <!-- ======================= NAVEGACIÓN ======================= -->
+  <nav class="nav" aria-label="Secciones">
+    <div class="brand">
+      <span class="logo" aria-hidden="true"></span>
+      <span class="brand-t">Frente<b>Buffett</b></span>
     </div>
-    <div class="top-right">
-      <div id="data-status" class="status">Cargando datos…</div>
-      <button id="theme-toggle" class="btn ghost" type="button" aria-label="Cambiar tema">◐ Tema</button>
-    </div>
-  </header>
+    <a href="#inicio" data-view="inicio"><svg viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Inicio</span></a>
+    <a href="#comprar" data-view="comprar"><svg viewBox="0 0 24 24"><path d="M6 6h15l-2 8H8L6 3H3M9 20a1 1 0 1 0 0-.01M18 20a1 1 0 1 0 0-.01"/></svg><span>Comprar</span></a>
+    <a href="#cartera" data-view="cartera"><svg viewBox="0 0 24 24"><path d="M3 7h18v13H3zM3 7l2-3h14l2 3M16 13h2"/></svg><span>Mi cartera</span></a>
+    <a href="#buffett" data-view="buffett"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span>Buffett</span></a>
+    <a href="#plan" data-view="plan"><svg viewBox="0 0 24 24"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Mi plan</span></a>
+    <a href="#guia" data-view="guia"><svg viewBox="0 0 24 24"><path d="M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20zM9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01"/></svg><span>Guía</span></a>
+    <div class="nav-foot" id="data-chip">Cargando datos…</div>
+  </nav>
 
-  <main class="layout">
-    <!-- ============================== PARÁMETROS ============================== -->
-    <aside class="panel params" aria-label="Parámetros">
-      <form id="params" autocomplete="off">
-        <fieldset>
-          <legend>Ingresos y ahorro</legend>
-          <label>Moneda
-            <select name="currency" id="currency"></select>
-          </label>
-          <label>Ingreso mensual <span class="unit" data-cur></span>
-            <input name="income" type="number" min="0" step="any" value="5000000">
-          </label>
-          <label>% de ahorro constante <output data-for="savingsRate"></output>
-            <input name="savingsRate" type="range" min="1" max="80" step="1" value="20">
-          </label>
-          <label>Crecimiento anual del ingreso (%)
-            <input name="incomeGrowth" type="number" step="0.1" value="5">
-          </label>
-          <label>Capital inicial <span class="unit" data-cur></span>
-            <input name="initial" type="number" min="0" step="any" value="0">
-          </label>
-          <label class="check"><input name="includeMine" type="checkbox"> Sumar el valor de «Mis activos actuales» al capital inicial</label>
-        </fieldset>
+  <main class="main">
+    <!-- ======================= INICIO ======================= -->
+    <section class="view" id="view-inicio" aria-labelledby="h-inicio">
+      <header class="vh"><div><p class="eyebrow">Tu panel</p><h1 id="h-inicio">Hola 👋 así va tu frente Buffett</h1></div></header>
 
-        <fieldset>
-          <legend>Horizonte</legend>
-          <label>Años <output data-for="years"></output>
-            <input name="years" type="range" min="1" max="30" step="1" value="8">
-          </label>
-          <label>Meta de patrimonio <span class="unit" data-cur></span> (opcional)
-            <input name="goal" type="number" min="0" step="any" value="0">
-          </label>
-        </fieldset>
-
-        <fieldset>
-          <legend>Estrategia</legend>
-          <label>Asignación
-            <select name="strategy">
-              <option value="replica">Réplica 13F (pesos de Berkshire)</option>
-              <option value="topN">Top N, ponderado por valor</option>
-              <option value="topNeq">Top N, pesos iguales</option>
-              <option value="custom">Personalizada (edita los pesos en la tabla)</option>
-              <option value="brk">Solo BRK-B (comprar Berkshire)</option>
-            </select>
-          </label>
-          <label data-show="topN topNeq">N posiciones <output data-for="topN"></output>
-            <input name="topN" type="range" min="1" max="40" step="1" value="10">
-          </label>
-          <label class="check"><input name="rebalance" type="checkbox" checked> Rebalancear una vez al año</label>
-        </fieldset>
-
-        <fieldset>
-          <legend>Rentabilidad esperada</legend>
-          <label>Fuente
-            <select name="returnSource">
-              <option value="10y">CAGR histórico 10 años</option>
-              <option value="5y">CAGR histórico 5 años</option>
-              <option value="3y">CAGR histórico 3 años</option>
-              <option value="custom">Una tasa fija para todo</option>
-            </select>
-          </label>
-          <label data-hide="custom">Peso del histórico <output data-for="alpha"></output>
-            <input name="alpha" type="range" min="0" max="100" step="5" value="50">
-          </label>
-          <label data-hide="custom">Retorno ancla, largo plazo (%)
-            <input name="anchor" type="number" step="0.1" value="8">
-          </label>
-          <label data-show="custom">Retorno anual fijo (%)
-            <input name="customReturn" type="number" step="0.1" value="9">
-          </label>
-          <p class="hint" data-hide="custom">Retorno usado = peso × histórico + (1 − peso) × ancla. Proyectar el pasado tal cual suele ser optimista.</p>
-        </fieldset>
-
-        <fieldset>
-          <legend>Costos, impuestos y macro</legend>
-          <label>Comisión por compra (%)
-            <input name="buyFee" type="number" min="0" step="0.05" value="0.5">
-          </label>
-          <label>Costo anual de custodia/plataforma (%)
-            <input name="annualCost" type="number" min="0" step="0.05" value="0.2">
-          </label>
-          <label>Retención sobre dividendos (%)
-            <input name="withholding" type="number" min="0" max="100" step="1" value="30">
-          </label>
-          <label class="check"><input name="reinvest" type="checkbox" checked> Reinvertir dividendos</label>
-          <label>Inflación local anual (%)
-            <input name="inflation" type="number" step="0.1" value="5">
-          </label>
-          <label data-cur-only>Devaluación anual moneda local vs USD (%)
-            <input name="devaluation" type="number" step="0.1" value="3">
-          </label>
-          <label data-cur-only>Tipo de cambio inicial (local por USD)
-            <input name="fx0" type="number" min="0" step="any" value="">
-          </label>
-        </fieldset>
-
-        <fieldset>
-          <legend>Monte Carlo</legend>
-          <label>Simulaciones
-            <select name="nSims"><option>500</option><option selected>1000</option><option>3000</option></select>
-          </label>
-          <label>Semilla
-            <input name="seed" type="number" step="1" value="42">
-          </label>
-        </fieldset>
-
-        <div class="actions">
-          <button type="button" id="btn-share" class="btn">Copiar enlace con parámetros</button>
-          <button type="button" id="btn-reset" class="btn ghost">Restablecer</button>
-        </div>
-      </form>
-    </aside>
-
-    <!-- ============================== RESULTADOS ============================== -->
-    <section class="results">
-      <div id="warnings" class="warnings" hidden></div>
-
-      <div class="kpis" id="kpis"></div>
-
-      <article class="panel">
-        <header class="panel-h">
-          <h2>Evolución del patrimonio</h2>
-          <div class="seg" role="group" aria-label="Unidades">
-            <button type="button" class="seg-b active" data-units="nominal">Nominal</button>
-            <button type="button" class="seg-b" data-units="real">Real (hoy)</button>
-          </div>
-        </header>
-        <p class="hint" id="growth-note"></p>
-        <div class="chart-box tall"><canvas id="chart-growth" aria-label="Evolución del patrimonio"></canvas></div>
-      </article>
-
-      <div class="grid2">
-        <article class="panel">
-          <header class="panel-h"><h2>Mi asignación</h2></header>
-          <div class="chart-box" id="alloc-box"><canvas id="chart-alloc" aria-label="Asignación por activo"></canvas></div>
-        </article>
-        <article class="panel">
-          <header class="panel-h"><h2>Backtest: si lo hubieras hecho antes</h2></header>
-          <p class="hint" id="bt-note"></p>
-          <div class="chart-box"><canvas id="chart-bt" aria-label="Backtest histórico"></canvas></div>
-        </article>
+      <div class="hero card glow">
+        <p class="hero-k" id="hero-k">En 8 años podrías tener</p>
+        <p class="hero-v grad" id="hero-v">—</p>
+        <p class="hero-s" id="hero-s"></p>
+        <div class="range" id="hero-range"></div>
       </div>
 
-      <article class="panel">
-        <header class="panel-h">
-          <h2>Mis activos al final del horizonte</h2>
-          <button type="button" class="btn ghost small" data-csv="tbl-mine">CSV</button>
-        </header>
-        <div class="table-wrap"><table id="tbl-mine" class="tbl"></table></div>
-      </article>
+      <div class="tiles" id="tiles"></div>
 
-      <article class="panel">
-        <header class="panel-h">
-          <h2>Proyección año a año</h2>
-          <button type="button" class="btn ghost small" data-csv="tbl-years">CSV</button>
-        </header>
-        <div class="table-wrap"><table id="tbl-years" class="tbl"></table></div>
-      </article>
+      <div class="grid2">
+        <article class="card">
+          <header class="ch"><h2>Cómo crecería tu plata</h2>
+            <div class="seg" role="group" aria-label="Unidades"><button type="button" class="on" data-units="nominal">Pesos de ese año</button><button type="button" data-units="real">Pesos de hoy</button></div>
+          </header>
+          <div class="chart tall"><canvas id="chart-growth" aria-label="Proyección del patrimonio"></canvas></div>
+          <p class="note">La franja muestra lo más probable: 8 de cada 10 futuros posibles caen ahí. Ya descuenta comisiones, giros e impuestos.</p>
+        </article>
+        <div class="stack">
+          <article class="card next" id="next-card"></article>
+          <article class="card" id="compare-card"></article>
+        </div>
+      </div>
 
-      <article class="panel">
-        <header class="panel-h">
-          <h2>Portafolio de Berkshire Hathaway (13F)</h2>
-          <button type="button" class="btn ghost small" data-csv="tbl-brk">CSV</button>
-        </header>
-        <p class="hint" id="brk-note"></p>
-        <div class="table-wrap"><table id="tbl-brk" class="tbl"></table></div>
-      </article>
+      <div class="grid2">
+        <article class="card" id="costs-card"></article>
+        <article class="card" id="history-card"></article>
+      </div>
+    </section>
 
-      <article class="panel">
-        <header class="panel-h"><h2>Mis activos actuales</h2></header>
-        <p class="hint">Se guardan solo en tu navegador (localStorage). Si el ticker no está en los datos, escribe un precio manual en USD.</p>
-        <form id="mine-form" class="mine-form" autocomplete="off">
-          <input name="ticker" placeholder="Ticker (ej. KO)" required list="ticker-list">
-          <input name="qty" type="number" step="any" min="0" placeholder="Cantidad" required>
-          <input name="cost" type="number" step="any" min="0" placeholder="Costo prom. USD">
-          <input name="manual" type="number" step="any" min="0" placeholder="Precio manual USD">
-          <button class="btn" type="submit">Agregar</button>
+    <!-- ======================= COMPRAR ======================= -->
+    <section class="view" id="view-comprar" aria-labelledby="h-comprar" hidden>
+      <header class="vh"><div><p class="eyebrow">Paso a paso</p><h1 id="h-comprar">Qué comprar ahora</h1></div></header>
+      <article class="card">
+        <div class="step"><span class="num">1</span><div class="grow">
+          <h3>Pasa la plata de tu banco a tu cuenta de inversión</h3>
+          <label class="inline">Esta vez voy a pasar
+            <span class="money-in"><span class="cur" data-cur></span><input id="budget-local" type="number" min="0" step="any" inputmode="decimal"></span>
+          </label>
+          <p class="muted" id="budget-note"></p>
+        </div></div>
+        <div class="step"><span class="num">2</span><div class="grow">
+          <h3>Compra estas acciones</h3>
+          <p class="muted" id="orders-note"></p>
+          <div class="orders" id="orders"></div>
+        </div></div>
+        <div class="step"><span class="num">3</span><div class="grow">
+          <h3>Regístralo aquí</h3>
+          <p class="muted">Así tu cartera queda al día y la próxima compra se ajusta sola.</p>
+          <button type="button" class="btn primary" id="btn-bought">✓ Ya compré esto</button>
+          <span class="toast" id="bought-toast" hidden>¡Listo! Lo agregamos a tu cartera.</span>
+        </div></div>
+      </article>
+      <article class="card tips">
+        <h2>Consejos para comprar</h2>
+        <ul>
+          <li><b>Horario:</b> la bolsa de Nueva York abre de 8:30 a.m. a 3:00 p.m. hora Colombia (de marzo a noviembre, de 7:30 a.m. a 2:00 p.m.).</li>
+          <li><b>Tipo de orden:</b> usa orden <em>limitada</em> a un precio cercano al actual. Así nunca pagas de más por un salto momentáneo.</li>
+          <li><b>Fracciones:</b> no necesitas comprar acciones completas. Puedes comprar por monto en dólares.</li>
+          <li><b>No intentes adivinar el momento.</b> Comprar siempre en la misma fecha, pase lo que pase, es lo que mejor funciona para la gente común.</li>
+        </ul>
+      </article>
+    </section>
+
+    <!-- ======================= CARTERA ======================= -->
+    <section class="view" id="view-cartera" aria-labelledby="h-cartera" hidden>
+      <header class="vh"><div><p class="eyebrow">Lo que ya tienes</p><h1 id="h-cartera">Mi cartera</h1></div>
+        <div class="vh-actions">
+          <button type="button" class="btn ghost" id="btn-export">Descargar respaldo</button>
+          <label class="btn ghost">Cargar respaldo<input type="file" id="file-import" accept="application/json" hidden></label>
+        </div>
+      </header>
+      <div class="tiles" id="pf-tiles"></div>
+      <article class="card">
+        <header class="ch"><h2>Mis acciones</h2></header>
+        <div id="pf-list" class="pf-list"></div>
+      </article>
+      <article class="card">
+        <header class="ch"><h2>Agregar una compra a mano</h2></header>
+        <form id="tx-form" class="tx-form" autocomplete="off">
+          <label>Fecha<input name="date" type="date" required></label>
+          <label>Acción<input name="ticker" placeholder="Ej. KO" list="ticker-list" required></label>
+          <label>Cantidad de acciones<input name="shares" type="number" step="any" min="0" required inputmode="decimal"></label>
+          <label>Precio por acción (US$)<input name="price" type="number" step="any" min="0" required inputmode="decimal"></label>
+          <label>Comisión (US$)<input name="fee" type="number" step="any" min="0" value="0.35" inputmode="decimal"></label>
+          <button class="btn primary" type="submit">Agregar</button>
         </form>
         <datalist id="ticker-list"></datalist>
-        <div class="table-wrap"><table id="tbl-current" class="tbl"></table></div>
       </article>
+      <article class="card">
+        <header class="ch"><h2>Historial de compras</h2></header>
+        <div id="tx-list" class="tx-list"></div>
+        <p class="note">Tus datos se guardan solo en este navegador. Descarga un respaldo de vez en cuando, o para pasarlo a otro dispositivo.</p>
+      </article>
+    </section>
 
-      <article class="panel notes">
-        <h2>Supuestos y advertencias</h2>
+    <!-- ======================= BUFFETT ======================= -->
+    <section class="view" id="view-buffett" aria-labelledby="h-buffett" hidden>
+      <header class="vh"><div><p class="eyebrow">Lo que tiene Berkshire Hathaway</p><h1 id="h-buffett">El portafolio de Buffett</h1></div></header>
+      <article class="card"><p id="brk-intro" class="lead"></p></article>
+      <div class="brk-list" id="brk-list"></div>
+    </section>
+
+    <!-- ======================= PLAN ======================= -->
+    <section class="view" id="view-plan" aria-labelledby="h-plan" hidden>
+      <header class="vh"><div><p class="eyebrow">Configura una vez</p><h1 id="h-plan">Mi plan</h1></div></header>
+      <form id="plan" autocomplete="off">
+        <article class="card">
+          <h2>Tu ahorro</h2>
+          <div class="fields">
+            <label>Moneda en la que ganas<select name="currency" id="currency"></select></label>
+            <label>¿Cuánto ganas al mes? <span class="cur" data-cur></span><input name="income" type="number" min="0" step="any" inputmode="decimal"></label>
+            <label class="wide">¿Qué parte vas a invertir? <b class="out" data-out="savingsPct"></b><input name="savingsPct" type="range" min="1" max="60" step="1"></label>
+            <label class="wide">¿Por cuántos años? <b class="out" data-out="years"></b><input name="years" type="range" min="1" max="30" step="1"></label>
+            <label>¿Ya tienes algo para empezar? <span class="cur" data-cur></span><input name="initial" type="number" min="0" step="any" inputmode="decimal"></label>
+            <label>Mi meta (opcional) <span class="cur" data-cur></span><input name="goal" type="number" min="0" step="any" inputmode="decimal"></label>
+          </div>
+        </article>
+
+        <article class="card">
+          <h2>¿Qué vas a comprar?</h2>
+          <div class="choices" role="radiogroup" aria-label="Estrategia">
+            <label class="choice"><input type="radio" name="strategy" value="top5"><span><b>Las 5 favoritas de Buffett</b><small>Sus 5 acciones más grandes, en la misma proporción que él.</small></span></label>
+            <label class="choice"><input type="radio" name="strategy" value="top10"><span><b>Las 10 favoritas</b><small>Más diversificado, con más comisiones por compra.</small></span></label>
+            <label class="choice"><input type="radio" name="strategy" value="brk"><span><b>Berkshire directo (BRK-B)</b><small>Una sola acción que ya contiene todo lo de Buffett. La más simple.</small></span></label>
+            <label class="choice"><input type="radio" name="strategy" value="all"><span><b>Todo su portafolio</b><small>Copia completa. Muchas compras pequeñas.</small></span></label>
+          </div>
+        </article>
+
+        <article class="card">
+          <h2>¿Cada cuánto compras?</h2>
+          <div class="choices three" role="radiogroup" aria-label="Frecuencia">
+            <label class="choice"><input type="radio" name="everyMonths" value="1"><span><b>Cada mes</b><small>Pagas más en giros.</small></span></label>
+            <label class="choice"><input type="radio" name="everyMonths" value="3"><span><b>Cada 3 meses</b><small>Buen equilibrio. Recomendado.</small></span></label>
+            <label class="choice"><input type="radio" name="everyMonths" value="6"><span><b>Cada 6 meses</b><small>Menos costos, más plata quieta.</small></span></label>
+          </div>
+          <div class="fields">
+            <label>Día del mes en que te pagan<input name="payday" type="number" min="1" max="31" step="1" inputmode="numeric"></label>
+            <label>Mes de tu primera compra<input name="startMonth" type="month"></label>
+          </div>
+        </article>
+
+        <details class="card adv">
+          <summary>Ajustes avanzados <small>(opcional: ya vienen con valores realistas)</small></summary>
+          <div class="fields">
+            <label>Aumento de tu sueldo por año (%)<input name="incomeGrowth" type="number" step="0.1"></label>
+            <label>Inflación en Colombia por año (%)<input name="inflation" type="number" step="0.1"></label>
+            <label>Cuánto sube el dólar por año (%)<input name="devaluation" type="number" step="0.1"></label>
+            <label>Dólar hoy (pesos por US$)<input name="fx0" type="number" step="any"></label>
+            <label class="wide">¿Cuánto confiar en el pasado? <b class="out" data-out="alpha"></b><input name="alpha" type="range" min="0" max="100" step="5">
+              <small class="muted">50 % = mitad lo que rindió cada acción en los últimos 10 años, mitad un rendimiento prudente de largo plazo.</small></label>
+            <label>Rendimiento prudente de largo plazo (% anual)<input name="anchor" type="number" step="0.1"></label>
+            <label>Costo del giro internacional (US$)<input name="wireFee" type="number" step="0.5"></label>
+            <label>Diferencia en el cambio del banco (%)<input name="fxSpread" type="number" step="0.1"></label>
+            <label>Comisión mínima por compra (US$)<input name="minFee" type="number" step="0.01"></label>
+            <label>Impuesto de EE. UU. a dividendos (%)<input name="withholding" type="number" step="1"></label>
+            <label>Impuesto al vender, ganancia ocasional (%)<input name="cgt" type="number" step="1"></label>
+            <label class="check"><input name="rebalance" type="checkbox"> Reacomodar la cartera una vez al año</label>
+          </div>
+        </details>
+        <div class="actions">
+          <button type="button" class="btn ghost" id="btn-share">Copiar enlace de mi plan</button>
+          <button type="button" class="btn ghost" id="btn-reset">Volver a valores iniciales</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- ======================= GUÍA ======================= -->
+    <section class="view" id="view-guia" aria-labelledby="h-guia" hidden>
+      <header class="vh"><div><p class="eyebrow">Lo que necesitas saber</p><h1 id="h-guia">Guía rápida</h1></div></header>
+      <article class="card prose">
+        <h2>La app recomendada: Interactive Brokers (IBKR)</h2>
+        <p>Es uno de los brókers más grandes del mundo, acepta residentes en Colombia y lo regulan las autoridades de EE. UU. Lo elegí por cuatro razones:</p>
         <ul>
-          <li>El 13F solo incluye acciones listadas en EE. UU. con más de 45 días de rezago; excluye las empresas privadas de Berkshire, sus inversiones fuera de EE. UU. (p. ej. las tradings japonesas) y las posiciones confidenciales que se revelan después en enmiendas.</li>
-          <li>Las rentabilidades históricas usan precios ajustados (dividendos y splits). El pasado no garantiza el futuro, y el backtest usa los pesos <em>actuales</em>, lo que introduce sesgo de retrospectiva.</li>
-          <li>El Monte Carlo asume retornos log-normales con la volatilidad del portafolio calculada a partir de la covarianza histórica mensual. No modela crisis extremas ni la volatilidad del tipo de cambio.</li>
-          <li>La retención del 30 % es la tasa general de EE. UU. para no residentes sin tratado (como Colombia). Esto no reemplaza asesoría tributaria: en tu país puede haber impuestos adicionales sobre ganancias y patrimonio.</li>
-          <li>Esto es una herramienta educativa, no una recomendación de inversión.</li>
+          <li><b>Comisiones muy bajas:</b> desde US$0,35 por compra en el plan <em>IBKR Pro (Tiered)</em>.</li>
+          <li><b>Fracciones de acción:</b> puedes comprar US$50 de una acción que vale US$300.</li>
+          <li><b>Sin monto mínimo</b> para abrir la cuenta y sin cobro por inactividad.</li>
+          <li><b>Acceso directo</b> a todas las acciones de Buffett.</li>
         </ul>
-        <h3>Fuentes de datos (públicas, se actualizan solas cada día hábil)</h3>
+        <p class="warn">Las tarifas cambian: revísalas en la web oficial de Interactive Brokers antes de abrir la cuenta. Esta página usa estos supuestos y los puedes cambiar en <a href="#plan">Mi plan → Ajustes avanzados</a>.</p>
+        <h3>Cómo empezar</h3>
+        <ol>
+          <li>Abre una cuenta individual en IBKR desde su web oficial (escríbela tú mismo, no uses enlaces de anuncios). Elige el plan <b>IBKR Pro</b> con comisión <b>Tiered</b>.</li>
+          <li>Durante el registro firma el formulario <b>W-8BEN</b>. Así EE. UU. te trata como inversionista extranjero.</li>
+          <li>Desde tu banco, haz una transferencia internacional en dólares a los datos que te da IBKR.</li>
+          <li>Cuando llegue la plata, sigue la pantalla <a href="#comprar">Comprar</a> de esta página.</li>
+        </ol>
+        <h3>Los costos, en simple</h3>
+        <ul>
+          <li><b>Giro internacional:</b> tu banco cobra cada transferencia (unos US$20–40) y además te cambia el dólar un poco más caro (cerca de 1–2 %). Por eso conviene comprar cada 3 meses y no cada mes.</li>
+          <li><b>Comisión por compra:</b> unos US$0,35 por cada acción distinta que compres. Con 5 acciones son ≈ US$1,75 por compra.</li>
+          <li><b>Impuesto a dividendos:</b> EE. UU. se queda con el 30 % de los dividendos de personas en Colombia (no hay tratado para evitarlo).</li>
+          <li><b>Impuesto al vender:</b> si vendes después de 2 años, en Colombia pagas <em>ganancia ocasional</em> (15 % de la ganancia en pesos). Si vendes antes, la ganancia se suma a tu renta normal.</li>
+        </ul>
+        <h3>¿Por qué existe la opción "Berkshire directo"?</h3>
+        <p>Comprar BRK-B es comprar la empresa de Buffett. Incluye todas sus acciones <em>y además</em> sus negocios privados (GEICO, el ferrocarril BNSF, energía…). No paga dividendos, así que no pierdes el 30 %, y es una sola comisión. Si tu ahorro es pequeño, suele ser la opción más eficiente. Compara las dos en <a href="#inicio">Inicio</a>.</p>
+        <h3>Tu declaración de renta</h3>
+        <p>Lo que tengas en IBKR cuenta como patrimonio en el exterior y debes incluirlo en tu declaración de renta en Colombia. Si tus activos en el exterior superan cierto monto, también hay un formulario aparte. Habla con un contador la primera vez.</p>
+        <h3>Ojo con esto</h3>
+        <ul>
+          <li>Las proyecciones no son promesas. Una acción puede caer 30–50 % en un mal año.</li>
+          <li>Buffett reporta lo que compra cada 3 meses, con unos 45 días de retraso, y no muestra todo (solo acciones de EE. UU.).</li>
+          <li>Invierte solo plata que no vayas a necesitar en varios años, y ten antes un fondo de emergencia.</li>
+          <li>Esta página es una herramienta de referencia y educación, no asesoría financiera personalizada.</li>
+        </ul>
+        <h3>De dónde salen los datos</h3>
+        <p>Se actualizan solos cada día hábil desde fuentes públicas:</p>
         <ul id="sources"></ul>
       </article>
     </section>
   </main>
-  <footer class="foot">Código abierto · Datos de terceros sin garantía · Hecho con Chart.js (MIT, incluido en el repositorio)</footer>
 </div>
 <script src="vendor/chart.umd.min.js"></script>
 <script src="js/sim.js"></script>
