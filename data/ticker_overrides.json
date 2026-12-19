@@ -1,0 +1,3 @@
+{
+  "_comment": "Mapeo manual CUSIP -> ticker (formato Yahoo, ej. BRK-B). Solo se usa si OpenFIGI falla o se equivoca. Ejemplo: \"037833100\": \"AAPL\""
+}

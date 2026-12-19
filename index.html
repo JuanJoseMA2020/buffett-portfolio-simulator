@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Simulador de portafolio Buffett</title>
+  <meta name="description" content="Simula un plan de ahorro constante invertido en las acciones de Berkshire Hathaway (13F de la SEC), con datos actualizados automáticamente.">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<div class="viz-root">
+  <header class="top">
+    <div>
+      <h1>Simulador de portafolio Buffett</h1>
+      <p class="sub">Ahorro constante invertido en las posiciones de Berkshire Hathaway según su último 13F ante la SEC.</p>
+    </div>
+    <div class="top-right">
+      <div id="data-status" class="status">Cargando datos…</div>
+      <button id="theme-toggle" class="btn ghost" type="button" aria-label="Cambiar tema">◐ Tema</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <!-- ============================== PARÁMETROS ============================== -->
+    <aside class="panel params" aria-label="Parámetros">
+      <form id="params" autocomplete="off">
+        <fieldset>
+          <legend>Ingresos y ahorro</legend>
+          <label>Moneda
+            <select name="currency" id="currency"></select>
+          </label>
+          <label>Ingreso mensual <span class="unit" data-cur></span>
+            <input name="income" type="number" min="0" step="any" value="5000000">
+          </label>
+          <label>% de ahorro constante <output data-for="savingsRate"></output>
+            <input name="savingsRate" type="range" min="1" max="80" step="1" value="20">
+          </label>
+          <label>Crecimiento anual del ingreso (%)
+            <input name="incomeGrowth" type="number" step="0.1" value="5">
+          </label>
+          <label>Capital inicial <span class="unit" data-cur></span>
+            <input name="initial" type="number" min="0" step="any" value="0">
+          </label>
+          <label class="check"><input name="includeMine" type="checkbox"> Sumar el valor de «Mis activos actuales» al capital inicial</label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Horizonte</legend>
+          <label>Años <output data-for="years"></output>
+            <input name="years" type="range" min="1" max="30" step="1" value="8">
+          </label>
+          <label>Meta de patrimonio <span class="unit" data-cur></span> (opcional)
+            <input name="goal" type="number" min="0" step="any" value="0">
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Estrategia</legend>
+          <label>Asignación
+            <select name="strategy">
+              <option value="replica">Réplica 13F (pesos de Berkshire)</option>
+              <option value="topN">Top N, ponderado por valor</option>
+              <option value="topNeq">Top N, pesos iguales</option>
+              <option value="custom">Personalizada (edita los pesos en la tabla)</option>
+              <option value="brk">Solo BRK-B (comprar Berkshire)</option>
+            </select>
+          </label>
+          <label data-show="topN topNeq">N posiciones <output data-for="topN"></output>
+            <input name="topN" type="range" min="1" max="40" step="1" value="10">
+          </label>
+          <label class="check"><input name="rebalance" type="checkbox" checked> Rebalancear una vez al año</label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Rentabilidad esperada</legend>
+          <label>Fuente
+            <select name="returnSource">
+              <option value="10y">CAGR histórico 10 años</option>
+              <option value="5y">CAGR histórico 5 años</option>
+              <option value="3y">CAGR histórico 3 años</option>
+              <option value="custom">Una tasa fija para todo</option>
+            </select>
+          </label>
+          <label data-hide="custom">Peso del histórico <output data-for="alpha"></output>
+            <input name="alpha" type="range" min="0" max="100" step="5" value="50">
+          </label>
+          <label data-hide="custom">Retorno ancla, largo plazo (%)
+            <input name="anchor" type="number" step="0.1" value="8">
+          </label>
+          <label data-show="custom">Retorno anual fijo (%)
+            <input name="customReturn" type="number" step="0.1" value="9">
+          </label>
+          <p class="hint" data-hide="custom">Retorno usado = peso × histórico + (1 − peso) × ancla. Proyectar el pasado tal cual suele ser optimista.</p>
+        </fieldset>
+
+        <fieldset>
+          <legend>Costos, impuestos y macro</legend>
+          <label>Comisión por compra (%)
+            <input name="buyFee" type="number" min="0" step="0.05" value="0.5">
+          </label>
+          <label>Costo anual de custodia/plataforma (%)
+            <input name="annualCost" type="number" min="0" step="0.05" value="0.2">
+          </label>
+          <label>Retención sobre dividendos (%)
+            <input name="withholding" type="number" min="0" max="100" step="1" value="30">
+          </label>
+          <label class="check"><input name="reinvest" type="checkbox" checked> Reinvertir dividendos</label>
+          <label>Inflación local anual (%)
+            <input name="inflation" type="number" step="0.1" value="5">
+          </label>
+          <label data-cur-only>Devaluación anual moneda local vs USD (%)
+            <input name="devaluation" type="number" step="0.1" value="3">
+          </label>
+          <label data-cur-only>Tipo de cambio inicial (local por USD)
+            <input name="fx0" type="number" min="0" step="any" value="">
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Monte Carlo</legend>
+          <label>Simulaciones
+            <select name="nSims"><option>500</option><option selected>1000</option><option>3000</option></select>
+          </label>
+          <label>Semilla
+            <input name="seed" type="number" step="1" value="42">
+          </label>
+        </fieldset>
+
+        <div class="actions">
+          <button type="button" id="btn-share" class="btn">Copiar enlace con parámetros</button>
+          <button type="button" id="btn-reset" class="btn ghost">Restablecer</button>
+        </div>
+      </form>
+    </aside>
+
+    <!-- ============================== RESULTADOS ============================== -->
+    <section class="results">
+      <div id="warnings" class="warnings" hidden></div>
+
+      <div class="kpis" id="kpis"></div>
+
+      <article class="panel">
+        <header class="panel-h">
+          <h2>Evolución del patrimonio</h2>
+          <div class="seg" role="group" aria-label="Unidades">
+            <button type="button" class="seg-b active" data-units="nominal">Nominal</button>
+            <button type="button" class="seg-b" data-units="real">Real (hoy)</button>
+          </div>
+        </header>
+        <p class="hint" id="growth-note"></p>
+        <div class="chart-box tall"><canvas id="chart-growth" aria-label="Evolución del patrimonio"></canvas></div>
+      </article>
+
+      <div class="grid2">
+        <article class="panel">
+          <header class="panel-h"><h2>Mi asignación</h2></header>
+          <div class="chart-box" id="alloc-box"><canvas id="chart-alloc" aria-label="Asignación por activo"></canvas></div>
+        </article>
+        <article class="panel">
+          <header class="panel-h"><h2>Backtest: si lo hubieras hecho antes</h2></header>
+          <p class="hint" id="bt-note"></p>
+          <div class="chart-box"><canvas id="chart-bt" aria-label="Backtest histórico"></canvas></div>
+        </article>
+      </div>
+
+      <article class="panel">
+        <header class="panel-h">
+          <h2>Mis activos al final del horizonte</h2>
+          <button type="button" class="btn ghost small" data-csv="tbl-mine">CSV</button>
+        </header>
+        <div class="table-wrap"><table id="tbl-mine" class="tbl"></table></div>
+      </article>
+
+      <article class="panel">
+        <header class="panel-h">
+          <h2>Proyección año a año</h2>
+          <button type="button" class="btn ghost small" data-csv="tbl-years">CSV</button>
+        </header>
+        <div class="table-wrap"><table id="tbl-years" class="tbl"></table></div>
+      </article>
+
+      <article class="panel">
+        <header class="panel-h">
+          <h2>Portafolio de Berkshire Hathaway (13F)</h2>
+          <button type="button" class="btn ghost small" data-csv="tbl-brk">CSV</button>
+        </header>
+        <p class="hint" id="brk-note"></p>
+        <div class="table-wrap"><table id="tbl-brk" class="tbl"></table></div>
+      </article>
+
+      <article class="panel">
+        <header class="panel-h"><h2>Mis activos actuales</h2></header>
+        <p class="hint">Se guardan solo en tu navegador (localStorage). Si el ticker no está en los datos, escribe un precio manual en USD.</p>
+        <form id="mine-form" class="mine-form" autocomplete="off">
+          <input name="ticker" placeholder="Ticker (ej. KO)" required list="ticker-list">
+          <input name="qty" type="number" step="any" min="0" placeholder="Cantidad" required>
+          <input name="cost" type="number" step="any" min="0" placeholder="Costo prom. USD">
+          <input name="manual" type="number" step="any" min="0" placeholder="Precio manual USD">
+          <button class="btn" type="submit">Agregar</button>
+        </form>
+        <datalist id="ticker-list"></datalist>
+        <div class="table-wrap"><table id="tbl-current" class="tbl"></table></div>
+      </article>
+
+      <article class="panel notes">
+        <h2>Supuestos y advertencias</h2>
+        <ul>
+          <li>El 13F solo incluye acciones listadas en EE. UU. con más de 45 días de rezago; excluye las empresas privadas de Berkshire, sus inversiones fuera de EE. UU. (p. ej. las tradings japonesas) y las posiciones confidenciales que se revelan después en enmiendas.</li>
+          <li>Las rentabilidades históricas usan precios ajustados (dividendos y splits). El pasado no garantiza el futuro, y el backtest usa los pesos <em>actuales</em>, lo que introduce sesgo de retrospectiva.</li>
+          <li>El Monte Carlo asume retornos log-normales con la volatilidad del portafolio calculada a partir de la covarianza histórica mensual. No modela crisis extremas ni la volatilidad del tipo de cambio.</li>
+          <li>La retención del 30 % es la tasa general de EE. UU. para no residentes sin tratado (como Colombia). Esto no reemplaza asesoría tributaria: en tu país puede haber impuestos adicionales sobre ganancias y patrimonio.</li>
+          <li>Esto es una herramienta educativa, no una recomendación de inversión.</li>
+        </ul>
+        <h3>Fuentes de datos (públicas, se actualizan solas cada día hábil)</h3>
+        <ul id="sources"></ul>
+      </article>
+    </section>
+  </main>
+  <footer class="foot">Código abierto · Datos de terceros sin garantía · Hecho con Chart.js (MIT, incluido en el repositorio)</footer>
+</div>
+<script src="vendor/chart.umd.min.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
