@@ -59,7 +59,7 @@ def http(url, *, ua=None, data=None, headers=None, retries=4, timeout=30):
                 return r.read()
         except urllib.error.HTTPError as e:
             last = e
-            if e.code in (404, 400):
+            if e.code in (404, 400, 403):
                 raise
             wait = 2 ** i * (6 if e.code == 429 else 1.5)
             log(f"  HTTP {e.code} en {url} -> reintento en {wait:.0f}s")
@@ -337,14 +337,11 @@ def fetch_fx():
 
 
 # ----------------------------------------------------------------------------- main
-def main():
-    previous = json.loads(OUT.read_text()) if OUT.exists() else None
-
-    log("1) SEC EDGAR: listando 13F-HR…")
+def load_sec():
     pick_sec_ua()
     filings = list_13f_filings()
     if not filings:
-        raise SystemExit("No hay 13F-HR")
+        raise RuntimeError("No hay 13F-HR")
     latest, prior = filings[0], (filings[1] if len(filings) > 1 else None)
     log(f"   último: {latest}")
     holdings = fetch_13f(latest)
@@ -373,9 +370,30 @@ def main():
     exited = [{"cusip": c, "issuer": p["issuer"], "shares_prev": p["shares"], "value_prev_usd": p["value_usd"]}
               for c, p in prior_map.items() if c not in cur]
     holdings.sort(key=lambda h: h["value_usd"], reverse=True)
+    return latest, prior, holdings, exited
 
-    log("2) Resolviendo tickers…")
-    resolve_tickers(holdings)
+
+def main():
+    previous = json.loads(OUT.read_text()) if OUT.exists() else None
+
+    log("1) SEC EDGAR: listando 13F-HR…")
+    sec_ok = True
+    try:
+        latest, prior, holdings, exited = load_sec()
+    except Exception as e:  # noqa: BLE001
+        if not previous:
+            raise
+        sec_ok = False
+        log(f"   SEC no disponible ({e}); se reutilizan las posiciones del 13F anterior y se actualizan precios.")
+        latest = {k: v for k, v in previous["filing"].items() if k not in ("url", "previous")}
+        prior = previous["filing"].get("previous")
+        holdings = [{k: v for k, v in h.items() if k != "market"} for h in previous["holdings"]]
+        exited = previous.get("exited", [])
+    total = sum(h["value_usd"] for h in holdings)
+
+    if sec_ok:
+        log("2) Resolviendo tickers…")
+        resolve_tickers(holdings)
 
     log("3) Precios…")
     prices = {}
