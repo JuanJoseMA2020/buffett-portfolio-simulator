@@ -1,3 +1,4 @@
 {
-  "_comment": "Mapeo manual CUSIP -> ticker (formato Yahoo, ej. BRK-B). Solo se usa si OpenFIGI falla o se equivoca. Ejemplo: \"037833100\": \"AAPL\""
+  "_comment": "Mapeo manual CUSIP -> ticker (formato Yahoo/Tiingo, ej. BRK-B). Se usa antes que OpenFIGI. Chubb tiene CUSIP suizo que OpenFIGI no asocia a bolsa de EE. UU.",
+  "H1467J104": "CB"
 }
