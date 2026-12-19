@@ -1,6 +1,6 @@
 // Service worker: la app abre sin internet. Archivos de la app: se sirven del caché y se renuevan en segundo plano.
 // Datos (portfolio.json): primero la red, si no hay conexión, la última copia guardada.
-const CACHE = "frente-buffett-v5";
+const CACHE = "frente-buffett-v6";
 const SHELL = ["./", "index.html", "css/styles.css", "js/app.js", "js/sim.js", "vendor/chart.umd.min.js", "manifest.webmanifest", "icons/icon-192.png"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => {

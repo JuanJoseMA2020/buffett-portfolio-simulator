@@ -51,6 +51,8 @@
 
       <div class="tiles" id="tiles"></div>
 
+      <article class="card" id="horizon-card"></article>
+
       <div class="grid2 even">
         <article class="card" id="track-card"></article>
         <article class="card" id="passive-card"></article>
@@ -328,6 +330,7 @@
         <details><summary>¿Qué pasa si me salto una compra?</summary><p>Nada grave. «¿Voy bien?» te mostrará la diferencia. En tu próxima compra puedes pasar un poco más (en Comprar puedes cambiar el monto) y la página reparte todo.</p></details>
         <details><summary>¿Y si el mercado se cae 30 %?</summary><p>Va a pasar en algún momento: es normal. Si sigues comprando, compras las mismas empresas más baratas. Prueba en el <a href="#lab">Laboratorio</a> cuánto te costaría parar por miedo, y escribe en tu bitácora lo que sientes ese día.</p></details>
         <details><summary>¿Cuándo debo vender?</summary><p>La idea es no vender durante el plan. Vende cuando necesites la plata para tu meta. Si vendes antes de 2 años, la ganancia se suma a tu renta. Si es después, pagas ganancia ocasional (15 %). Consulta a un contador antes.</p></details>
+        <details><summary>¿Y si necesito sacar plata antes de terminar?</summary><p>En <a href="#plan">Mi plan → Retiros parciales</a> escribes la fecha y cuánto quieres recibir limpio. La página calcula cuánto vender, cuánto <b>apartar para el impuesto</b> (lo pagas en la declaración del año siguiente, no al vender) y cuánto se va en cambio y cobros de la app. En <a href="#inicio">Inicio</a> los ves en la línea de tiempo de tu horizonte, con lo que te queda al final y cuánto crecimiento te cuesta cada retiro.</p></details>
         <details><summary>¿Qué app me conviene?</summary><p>Depende de cuánto metes. En <a href="#plan">Mi plan</a> verás las tres mejores para tu monto con un puntaje de afinidad (costo, solidez y facilidad). Con montos pequeños suelen ganar Trii o XTB porque no cobran fijo por depósito; con montos grandes sube Hapi y, si transfieres miles de dólares, IBKR. Si usas otra, elige «Otra app» y escribe sus costos.</p></details>
         <details><summary>¿Qué tan confiables son las proyecciones?</summary><p>Son estimaciones con supuestos prudentes, no promesas. Por eso ves tres escenarios (mal, probable, bien). Lo único seguro es que el que no invierte no gana nada, y el que abandona en la crisis suele perder.</p></details>
       </article>
@@ -354,6 +357,14 @@
             <label>¿Para qué es? (opcional)<input name="goalName" type="text" maxlength="40" placeholder="Ej.: cuota inicial de mi casa"></label>
           </div>
           <div id="goal-box" class="goal-box"></div>
+        </article>
+
+        <article class="card">
+          <h2>Retiros parciales <small class="muted">(opcional)</small></h2>
+          <p class="muted" style="margin-top:0">¿Vas a necesitar plata antes de terminar? Escribe cuándo y cuánto quieres <b>recibir limpio</b>. La página calcula cuánto vender, cuánto apartar para impuestos y cómo queda tu plan.</p>
+          <div id="wd-list" class="wd-list"></div>
+          <div class="actions"><button type="button" class="btn ghost" id="wd-add">+ Agregar retiro</button></div>
+          <div id="wd-results"></div>
         </article>
 
         <article class="card">
@@ -402,6 +413,7 @@
             <label data-custom>Comisión por compra (% del monto)<input name="commPct" type="number" step="0.05" min="0"></label>
             <label data-custom>Comisión mínima por compra (US$)<input name="minFee" type="number" step="0.01" min="0"></label>
             <label data-custom>Cargo fijo por cada compra (US$)<input name="perOrder" type="number" step="0.01" min="0"></label>
+            <label data-custom>Cobro por cada retiro (US$)<input name="withdrawFee" type="number" step="0.01" min="0"></label>
             <label>Impuesto de EE. UU. a dividendos (%)<input name="withholding" type="number" step="1"></label>
             <label>Impuesto al vender, ganancia ocasional (%)<input name="cgt" type="number" step="1"></label>
             <label class="check"><input name="rebalance" type="checkbox"> Reacomodar la cartera una vez al año</label>

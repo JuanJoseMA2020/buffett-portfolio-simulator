@@ -81,10 +81,10 @@
   const BROKERS = {
     trii: { name: "Trii", wireFee: 0, fxSpread: 0.01, depositPct: 0, depositMin: 0, commPct: 0.002, minFee: 0, perShare: 0, maxFeePct: 0, perOrder: 0, safety: 90, ease: 95, est: ["fxSpread"] },
     xtb:  { name: "XTB", wireFee: 0, fxSpread: 0.005, depositPct: 0, depositMin: 0, commPct: 0, minFee: 0, perShare: 0, maxFeePct: 0, perOrder: 0, safety: 60, ease: 75, est: [] },
-    hapi: { name: "Hapi", wireFee: 0, fxSpread: 0.005, depositPct: 0.0045, depositMin: 1.99, commPct: 0, minFee: 0, perShare: 0, maxFeePct: 0, perOrder: 0.15, safety: 85, ease: 85, est: ["fxSpread"] },
+    hapi: { name: "Hapi", wireFee: 0, fxSpread: 0.005, depositPct: 0.0045, depositMin: 1.99, commPct: 0, minFee: 0, perShare: 0, maxFeePct: 0, perOrder: 0.15, withdrawFee: 4.99, safety: 85, ease: 85, est: ["fxSpread"] },
     ibkr: { name: "Interactive Brokers", wireFee: 25, fxSpread: 0.015, depositPct: 0, depositMin: 0, commPct: 0, minFee: 0.35, perShare: 0.0035, maxFeePct: 0.01, perOrder: 0, safety: 95, ease: 50, est: [] },
   };
-  const COST_KEYS = ["wireFee", "fxSpread", "depositPct", "depositMin", "commPct", "minFee", "perShare", "maxFeePct", "perOrder"];
+  const COST_KEYS = ["wireFee", "fxSpread", "depositPct", "depositMin", "commPct", "minFee", "perShare", "maxFeePct", "perOrder", "withdrawFee"];
 
   // Costo de un año con una app: aporte mensual en US$, cada cuántos meses compras y qué compras (pesos + precios).
   function yearCost(b, monthlyUsd, everyMonths, assets) {
@@ -126,13 +126,29 @@
     return rows;
   }
 
+  // Retiro parcial: cuánto hay que vender (bruto, en moneda local) para recibir `net` limpio, apartando
+  // el impuesto sobre la parte que es ganancia (costo promedio) y pagando el cambio a pesos y el cobro de la app.
+  function withdrawCalc(valueLocal, basisLocal, net, fx, p) {
+    if (!(net > 0) || !(valueLocal > 0)) return { gross: 0, net: 0, tax: 0, cost: 0, frac: 0, short: net > 0 };
+    const g = Math.max(0, 1 - basisLocal / valueLocal);
+    const fee = (p.withdrawFee || 0) * fx, sp = p.fxSpread || 0;
+    let gross = (net + fee) / Math.max(0.05, 1 - g * p.cgt - sp), short = false;
+    if (gross > valueLocal) { gross = valueLocal; short = true; }
+    const tax = gross * g * p.cgt, cost = gross * sp + Math.min(fee, gross);
+    return { gross, net: Math.max(0, gross - tax - cost), tax, cost, frac: gross / valueLocal, short };
+  }
+  // Retiros planeados indexados por mes del plan: [{t, net, id}]
+  const wdByMonth = p => { const m = new Map(); for (const w of p.withdrawals || []) if (w.t >= 1 && w.net > 0) m.set(w.t, [...(m.get(w.t) || []), w]); return m; };
+
   function simulate(assets, p) {
     const months = Math.round(p.years * 12), sched = schedule(p);
     const st = assets.map(a => {
       const pgM = Math.pow(1 + (a.mu - a.y), 1 / 12) - 1;
       return { ...a, shares: 0, price: a.price || 1, pgM, divM: Math.pow(1 + a.mu, 1 / 12) / (1 + pgM) - 1 };
     });
-    const costs = { commissions: 0, wire: 0, spread: 0, dividendTax: 0 };
+    const costs = { commissions: 0, wire: 0, spread: 0, dividendTax: 0, withdraw: 0 };
+    const wds = wdByMonth(p), wdEvents = [];
+    let basis = p.initial, withdrawn = 0, withdrawnGross = 0, withdrawTax = 0;
     const buy = (usd) => {
       for (const a of st) {
         const amt = usd * a.w;
@@ -147,7 +163,7 @@
     }
     const value = () => st.reduce((s, a) => s + a.shares * a.price, 0);
     let contributed = p.initial;
-    const yearly = [{ year: 0, contribLocal: contributed, valueLocal: value() * p.fx0, fx: p.fx0 }];
+    const yearly = [{ year: 0, contribLocal: contributed, valueLocal: value() * p.fx0, fx: p.fx0, basisLocal: basis, withdrawnLocal: 0 }];
     let divYear = 0;
     for (let t = 1; t <= months; t++) {
       const s = sched[t - 1];
@@ -159,29 +175,36 @@
         divYear += gross * (1 - p.withholding);
         a.shares += gross * (1 - p.withholding) / a.price;
       }
-      contributed += s.save;
+      contributed += s.save; basis += s.save;
       if (s.investLocal > 0) {
         const tr = transferNet(s.investLocal, s.fx, p);
         costs.wire += tr.wire; costs.spread += tr.spread; buy(tr.usd);
       }
+      for (const w of wds.get(t) || []) {
+        const vL = value() * s.fx, r = withdrawCalc(vL, basis, w.net, s.fx, p);
+        st.forEach(a => { a.shares *= 1 - r.frac; });
+        basis *= 1 - r.frac;
+        withdrawn += r.net; withdrawnGross += r.gross; withdrawTax += r.tax; costs.withdraw += r.cost / s.fx;
+        wdEvents.push({ id: w.id, t, requested: w.net, ...r, valueBefore: vL, valueAfter: value() * s.fx });
+      }
       if (p.rebalance && t % 12 === 0) { const v = value(); st.forEach(a => { a.shares = v * a.w / a.price; }); }
       if (t % 12 === 0 || t === months) {
-        yearly.push({ year: t / 12, contribLocal: contributed, valueLocal: value() * s.fx, fx: s.fx, income: s.income, saveMonth: s.save, dividendsLocal: divYear * s.fx });
+        yearly.push({ year: t / 12, contribLocal: contributed, valueLocal: value() * s.fx, fx: s.fx, income: s.income, saveMonth: s.save, dividendsLocal: divYear * s.fx, basisLocal: basis, withdrawnLocal: withdrawn });
         divYear = 0;
       }
     }
     const last = yearly[yearly.length - 1];
-    const gain = Math.max(0, last.valueLocal - last.contribLocal);
+    const gain = Math.max(0, last.valueLocal - last.basisLocal);
     const saleTax = gain * p.cgt;
     const afterTax = last.valueLocal - saleTax;
     const defl = Math.pow(1 + p.inflation, p.years);
     yearly.forEach(r => {
-      const g = Math.max(0, r.valueLocal - r.contribLocal);
+      const g = Math.max(0, r.valueLocal - r.basisLocal);
       r.afterTaxLocal = r.valueLocal - g * p.cgt;
       r.realLocal = r.afterTaxLocal / Math.pow(1 + p.inflation, r.year);
     });
     return {
-      yearly, months, costs, saleTax, afterTax, afterTaxReal: afterTax / defl, contributed: last.contribLocal, fxEnd: last.fx,
+      yearly, months, costs, saleTax, afterTax, withdrawn, withdrawnGross, withdrawTax, wdEvents, afterTaxReal: afterTax / defl, contributed: last.contribLocal, fxEnd: last.fx,
       holdings: st.map(a => ({ ticker: a.ticker, name: a.name, w: a.w, shares: a.shares, valueUsd: a.shares * a.price })),
       dividendsYearEndLocal: st.reduce((s, a) => s + a.shares * a.price * a.y, 0) * (1 - p.withholding) * last.fx,
     };
@@ -198,17 +221,20 @@
     const byYear = Array.from({ length: years + 1 }, () => new Float64Array(nSims));
     const contribAt = [p.initial];
     { let c = p.initial; sched.forEach(r => { c += r.save; if (r.t % 12 === 0 || r.t === months) contribAt.push(c); }); }
+    const wds = wdByMonth(p), wdTot = new Float64Array(nSims);
     for (let k = 0; k < nSims; k++) {
-      let v = 0;
+      let v = 0, basis = p.initial;
       if (p.initial > 0) { const u = transferNet(p.initial, p.fx0, p).usd; v = u - feeOn(u); }
       byYear[0][k] = v * p.fx0;
       for (let t = 1; t <= months; t++) {
         v *= Math.exp(m + sigmaM * gaussian(rng)) * (p.shock && p.shock.month === t ? 1 - p.shock.drop : 1);
         const s = sched[t - 1];
+        basis += s.save;
         if (s.investLocal > 0) { const u = transferNet(s.investLocal, s.fx, p).usd; v += Math.max(0, u - feeOn(u)); }
+        for (const w of wds.get(t) || []) { const r = withdrawCalc(v * s.fx, basis, w.net, s.fx, p); v *= 1 - r.frac; basis *= 1 - r.frac; wdTot[k] += r.net; }
         if (t % 12 === 0 || t === months) {
-          const yi = Math.ceil(t / 12), val = v * s.fx, c = contribAt[yi];
-          byYear[yi][k] = val - Math.max(0, val - c) * p.cgt;
+          const yi = Math.ceil(t / 12), val = v * s.fx;
+          byYear[yi][k] = val - Math.max(0, val - basis) * p.cgt;
         }
       }
     }
@@ -218,7 +244,7 @@
     return {
       bands,
       probGoal: p.goal > 0 ? Array.from(fin).filter(x => x >= p.goal).length / nSims : null,
-      probLoss: Array.from(fin).filter(x => x < contribAt[years]).length / nSims,
+      probLoss: Array.from(fin).filter((x, k) => x + wdTot[k] < contribAt[years]).length / nSims,
       sigmaAnnual: sigmaM * Math.sqrt(12),
     };
   }
@@ -294,7 +320,7 @@
     return null;
   }
 
-  const Sim = { BROKERS, COST_KEYS, yearCost, affinity, solveSavings, solveMonths, mulberry32, expectedReturn, portfolioSigmaMonthly, orderFee, transferNet, schedule, simulate, monteCarlo, buyPlan, backtest };
+  const Sim = { withdrawCalc, BROKERS, COST_KEYS, yearCost, affinity, solveSavings, solveMonths, mulberry32, expectedReturn, portfolioSigmaMonthly, orderFee, transferNet, schedule, simulate, monteCarlo, buyPlan, backtest };
   if (typeof module !== "undefined" && module.exports) module.exports = Sim;
   root.Sim = Sim;
 })(typeof window !== "undefined" ? window : globalThis);

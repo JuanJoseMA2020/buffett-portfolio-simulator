@@ -9,10 +9,11 @@
     strategy: "brk", everyMonths: 1, payday: 30, startMonth: nextMonth(), broker: "auto",
     incomeGrowth: 5, inflation: 5, devaluation: 3, fx0: null, alpha: 50, anchor: 8,
     // costos de la opción "Personalizada" (en Mi plan → Ajustes avanzados)
-    wireFee: 0, fxSpread: 1, depositPct: 0, depositMin: 0, commPct: 0.2, minFee: 0, perOrder: 0,
+    wireFee: 0, fxSpread: 1, depositPct: 0, depositMin: 0, commPct: 0.2, minFee: 0, perOrder: 0, withdrawFee: 0,
+    withdrawals: [], // [{id, d: "AAAA-MM", a: monto limpio en moneda local, n: "para qué"}]
     withholding: 30, cgt: 15, rebalance: false,
   };
-  const NUMERIC = ["monthly", "income", "savingsPct", "years", "initial", "goal", "everyMonths", "payday", "incomeGrowth", "inflation", "devaluation", "fx0", "alpha", "anchor", "wireFee", "fxSpread", "depositPct", "depositMin", "commPct", "minFee", "perOrder", "withholding", "cgt"];
+  const NUMERIC = ["monthly", "income", "savingsPct", "years", "initial", "goal", "everyMonths", "payday", "incomeGrowth", "inflation", "devaluation", "fx0", "alpha", "anchor", "wireFee", "fxSpread", "depositPct", "depositMin", "commPct", "minFee", "perOrder", "withdrawFee", "withholding", "cgt"];
   const BROKER_KEYS = ["auto", "trii", "xtb", "hapi", "ibkr", "custom"];
 
   let DATA = null, plan = null, units = "nominal", charts = {};
@@ -56,7 +57,7 @@
   const isFixed = () => plan.contribMode !== "pct";
   // Lo que inviertes cada mes en tu moneda (monto fijo o % del ingreso).
   const monthlyLocal = () => isFixed() ? plan.monthly : plan.income * plan.savingsPct / 100;
-  const customBroker = () => ({ name: "Personalizada", wireFee: plan.wireFee, fxSpread: plan.fxSpread / 100, depositPct: plan.depositPct / 100, depositMin: plan.depositMin, commPct: plan.commPct / 100, minFee: plan.minFee, perShare: 0, maxFeePct: 0, perOrder: plan.perOrder, safety: 50, ease: 50, est: [] });
+  const customBroker = () => ({ name: "Personalizada", wireFee: plan.wireFee, fxSpread: plan.fxSpread / 100, depositPct: plan.depositPct / 100, depositMin: plan.depositMin, commPct: plan.commPct / 100, minFee: plan.minFee, perShare: 0, maxFeePct: 0, perOrder: plan.perOrder, withdrawFee: plan.withdrawFee, safety: 50, ease: 50, est: [] });
   // Ranking de apps para el aporte y la estrategia actuales (sin costos de "Personalizada").
   function ranking(p) {
     const assets = assetsFor(plan.strategy, p);
@@ -69,6 +70,11 @@
     const key = plan.broker === "auto" || !Sim.BROKERS[plan.broker] ? ranking(p)[0].key : plan.broker;
     return { key, ...Sim.BROKERS[key] };
   }
+  // Mes del plan (1 = mes de la primera compra) para una fecha "AAAA-MM", y al revés.
+  const planMonth = ym => { const [sy, sm] = (plan.startMonth || nextMonth()).split("-").map(Number), [y, m] = String(ym).split("-").map(Number); return (y - sy) * 12 + (m - sm) + 1; };
+  const monthDate = t => { const [sy, sm] = (plan.startMonth || nextMonth()).split("-").map(Number); return new Date(sy, sm - 1 + t - 1, 15); };
+  const monthLabel = t => monthDate(t).toLocaleDateString("es-CO", { month: "short", year: "numeric" });
+  const planWithdrawals = () => (plan.withdrawals || []).filter(w => w.d && w.a > 0).map(w => ({ id: w.id, t: planMonth(w.d), net: w.a, n: w.n })).filter(w => w.t >= 1 && w.t <= Math.round(plan.years * 12)).sort((a, b) => a.t - b.t);
   function simParams() {
     const P = plan, isUsd = P.currency === "USD";
     const base = {
@@ -76,7 +82,7 @@
       everyMonths: P.everyMonths, incomeGrowth: P.incomeGrowth / 100, inflation: P.inflation / 100,
       devaluation: isUsd ? 0 : P.devaluation / 100, fx0: isUsd ? 1 : (P.fx0 || rateFor(P.currency)),
       alpha: P.alpha / 100, anchor: P.anchor / 100, withholding: P.withholding / 100, cgt: P.cgt / 100,
-      rebalance: !!P.rebalance,
+      rebalance: !!P.rebalance, withdrawals: planWithdrawals(),
     };
     const b = activeBroker(base);
     for (const k of Sim.COST_KEYS) base[k] = b[k] || 0;
@@ -87,6 +93,7 @@
   function writeForm() {
     const f = $("#plan");
     for (const [k, v] of Object.entries(plan)) {
+      if (Array.isArray(v)) continue;
       const els = f.querySelectorAll(`[name="${k}"]`);
       els.forEach(el => {
         if (el.type === "radio") el.checked = String(el.value) === String(v);
@@ -207,7 +214,7 @@
     if (view === "buffett") renderBuffett(R);
     if (view === "bitacora") renderLog();
     if (view === "lab") renderLab(R);
-    if (view === "plan") { renderGoal(R); renderBrokers(R, "#broker-box", true); }
+    if (view === "plan") { renderGoal(R); renderBrokers(R, "#broker-box", true); renderWithdrawals(R); }
     if (view === "guia") renderBrokers(R, "#broker-guide", false);
   }
 
@@ -215,7 +222,7 @@
     const { p, det, mc, alt, altKey } = R, cur = plan.currency, last = mc.bands.at(-1);
     $("#hero-k").textContent = `En ${plan.years} ${plan.years === 1 ? "año" : "años"}, comprando ${STRAT_NAME[plan.strategy]}, podrías tener`;
     $("#hero-v").textContent = money(det.afterTax, cur);
-    $("#hero-s").innerHTML = `Eso equivale a <b>${money(det.afterTaxReal, cur)}</b> en plata de hoy. Ya le restamos comisiones, giros e impuestos.`;
+    $("#hero-s").innerHTML = `Eso equivale a <b>${money(det.afterTaxReal, cur)}</b> en plata de hoy. Ya le restamos comisiones, giros e impuestos${det.withdrawn > 0 ? `, y <b>además</b> habrás retirado ${money(det.withdrawn, cur)} en el camino` : ""}.`;
     $("#hero-range").innerHTML = `
       <div><span>Si le va mal</span><b>${money(last.p10, cur)}</b></div>
       <div><span>Lo más probable</span><b>${money(last.p50, cur)}</b></div>
@@ -223,15 +230,16 @@
 
     const pf = portfolio();
     const fx = p.fx0;
-    const gain = det.afterTax - det.contributed;
+    const gain = det.afterTax + det.withdrawn - det.contributed;
     const tiles = [
       ["Inviertes cada mes", money(monthlyLocal(), cur), isFixed() ? `monto fijo${plan.incomeGrowth ? `, sube ${num(plan.incomeGrowth, 1)} % cada año` : ""} · app: ${esc(p.broker.name)}` : `${plan.savingsPct} % de tu ingreso · app: ${esc(p.broker.name)}`],
       ["Vas a meter en total", money(det.contributed, cur), `en ${plan.years} años`],
-      ["Ganancia estimada", money(gain, cur), `×${num(det.afterTax / (det.contributed || 1), 2)} lo que metes`],
+      ["Ganancia estimada", money(gain, cur), `×${num((det.afterTax + det.withdrawn) / (det.contributed || 1), 2)} lo que metes${det.withdrawn > 0 ? " (contando retiros)" : ""}`],
       ["Tu cartera hoy", pf.rows.length ? money(pf.value * fx, cur) : "—", pf.rows.length ? `${pf.value >= pf.cost ? "+" : ""}${pct(pf.value / (pf.cost || 1) - 1, 1)} · ${usd(pf.value)}` : "Registra tu primera compra"],
     ];
     if (plan.goal > 0) tiles.push(["Probabilidad de llegar a tu meta", pct(mc.probGoal), `meta ${money(plan.goal, cur)}`]);
     renderAlerts(R);
+    renderHorizon(R);
     renderTrack(R);
     renderPassive(R);
     if (plan.goal > 0) {
@@ -306,7 +314,8 @@
       ["Depósitos y giros", c.wire * avgFx],
       ["Diferencia al cambiar pesos a dólares", c.spread * avgFx],
       ["Impuesto de EE. UU. a dividendos", c.dividendTax * avgFx],
-      ["Impuesto al vender (ganancia ocasional)", det.saleTax],
+      ["Cambio a pesos y cobros en tus retiros", c.withdraw * avgFx],
+      ["Impuesto al vender (ganancia ocasional)", det.saleTax + det.withdrawTax],
     ];
     const tot = items.reduce((s, x) => s + x[1], 0), max = Math.max(...items.map(x => x[1])) || 1;
     $("#costs-card").innerHTML = `
@@ -320,7 +329,7 @@
     // año a año
     $("#history-card").innerHTML = `
       <h2>Año por año</h2>
-      <div class="rows">${det.yearly.filter(r => r.year > 0).map(r => `<div class="row"><span>Año ${r.year}<br><small class="muted">metiste ${money(r.contribLocal, cur)}</small></span><span class="r">${money(r.afterTaxLocal, cur)}</span></div>`).join("")}</div>
+      <div class="rows">${det.yearly.filter(r => r.year > 0).map(r => `<div class="row"><span>Año ${r.year}<br><small class="muted">metiste ${money(r.contribLocal, cur)}${r.withdrawnLocal > 0 ? ` · retiraste ${money(r.withdrawnLocal, cur)}` : ""}</small></span><span class="r">${money(r.afterTaxLocal, cur)}</span></div>`).join("")}</div>
       <p class="note">Dividendos al final: ≈ ${money(det.dividendsYearEndLocal, cur)} al año (después del 30 %), y se reinvierten.</p>`;
   }
 
@@ -632,6 +641,54 @@
       </details>`;
   }
 
+  // ---------------------------------------------------------------- horizonte y retiros
+  function wdWarnings(e) {
+    const w = [];
+    if (e.short) w.push(`⚠️ No alcanza: en esa fecha tu cartera daría solo ${money(e.net, plan.currency)} limpios. Pide menos o muévelo más adelante.`);
+    else if (e.valueAfter < e.valueBefore * 0.25) w.push("⚠️ Te llevas más del 75 % de la cartera: el plan casi vuelve a empezar.");
+    if (e.t <= 24) w.push("Ojo: si vendes algo que tienes hace menos de 2 años, la ganancia no paga ganancia ocasional (15 %) sino que se suma a tu renta normal. Con ingresos bajos puede salir en 0 %, con altos puede ser más.");
+    return w;
+  }
+  function renderHorizon(R) {
+    const el = $("#horizon-card"), det = R.det, cur = plan.currency, months = det.months;
+    const evs = det.wdEvents, mc = R.mc.bands.at(-1);
+    const ticks = [];
+    for (let y = 0; y <= plan.years; y++) ticks.push(`<span class="hz-tick" style="left:${(y * 12 / months * 100).toFixed(2)}%"><i></i><small>${y === 0 ? "Hoy" : `Año ${y}`}</small></span>`);
+    const pins = evs.map((e, i) => `<span class="hz-pin ${e.short ? "bad" : ""}" style="left:${(e.t / months * 100).toFixed(2)}%" title="${esc(monthLabel(e.t))}: ${money(e.net, cur)}"><b>${i + 1}</b></span>`).join("");
+    const goalT = plan.goal > 0 ? Sim.solveMonths(R.assets, R.p, plan.goal) : null;
+    const goalPin = goalT && goalT <= months ? `<span class="hz-pin goal" style="left:${(goalT / months * 100).toFixed(2)}%" title="Meta"><b>🎯</b></span>` : "";
+    const wdMap = new Map(planWithdrawals().map(w => [w.id, w]));
+    el.innerHTML = `<header class="ch"><h2>Tu horizonte: ${esc(monthLabel(1))} → ${esc(monthLabel(months))}</h2><a class="btn ghost sm" href="#plan">${evs.length ? "Editar retiros" : "+ Planear un retiro"}</a></header>
+      <div class="hz"><div class="hz-track"><span class="hz-fill"></span>${ticks.join("")}${pins}${goalPin}<span class="hz-end" title="Fin del plan">🏁</span></div></div>
+      ${evs.length ? `<div class="rows">${evs.map((e, i) => {
+        const w = wdMap.get(e.id) || {};
+        return `<div class="row"><span><b class="hz-n">${i + 1}</b> ${esc(monthLabel(e.t))}${w.n ? ` · ${esc(w.n)}` : ""}<br><small class="muted">vendes ${money(e.gross, cur)} · apartas ${money(e.tax, cur)} de impuesto · cobros ${money(e.cost, cur)} · la cartera queda en ${money(e.valueAfter, cur)}</small>${wdWarnings(e).map(x => `<br><small class="${x.startsWith("⚠️") ? "neg" : "muted"}">${x}</small>`).join("")}</span><span class="r">${money(e.net, cur)}<br><small class="muted">recibes</small></span></div>`;
+      }).join("")}
+        <div class="row total"><span>Al final del plan te quedan</span><span class="r">${money(det.afterTax, cur)}<br><small class="muted">rango ${money(mc.p10, cur)} – ${money(mc.p90, cur)}</small></span></div></div>
+        <p class="note">Cada peso que sacas deja de crecer. ${(() => { const base = Sim.simulate(R.assets, { ...R.p, withdrawals: [] }); const lost = base.afterTax - det.afterTax - det.withdrawn; return lost > 0 ? `Si no retiraras nada tendrías ${money(base.afterTax, cur)} al final: los retiros te cuestan ${money(lost, cur)} de crecimiento, además de lo que sacas.` : ""; })()}</p>`
+      : `<p class="muted" style="margin:8px 0 0">${plan.everyMonths === 1 ? "Compras cada mes" : `Compras cada ${plan.everyMonths} meses`} durante ${plan.years} años. ¿Vas a necesitar plata antes (un viaje, la cuota de algo)? Planea un retiro parcial y mira cómo queda todo.</p>`}`;
+  }
+  let wdSeq = 0;
+  function renderWdList() {
+    const ws = plan.withdrawals || [], months = Math.round(plan.years * 12);
+    const minM = (plan.startMonth || nextMonth()), maxD = monthDate(months), maxM = `${maxD.getFullYear()}-${String(maxD.getMonth() + 1).padStart(2, "0")}`;
+    $("#wd-list").innerHTML = ws.length ? ws.map(w => `<div class="wd-row" data-id="${esc(w.id)}">
+        <label>¿Cuándo?<input type="month" data-k="d" value="${esc(w.d)}" min="${minM}" max="${maxM}"></label>
+        <label>¿Cuánto recibir? <span class="cur">(${esc(plan.currency)})</span><input type="number" data-k="a" min="0" step="any" inputmode="decimal" value="${w.a || ""}"></label>
+        <label>¿Para qué?<input type="text" data-k="n" maxlength="40" placeholder="Ej.: viaje, matrícula" value="${esc(w.n)}"></label>
+        <button type="button" class="x" data-del="${esc(w.id)}" aria-label="Quitar retiro">✕</button></div>`).join("")
+      : `<p class="muted" style="margin:0 0 8px">No tienes retiros planeados. Tu plan reinvierte todo hasta el final.</p>`;
+  }
+  function renderWithdrawals(R) {
+    const box = $("#wd-results"), cur = plan.currency, evs = R.det.wdEvents;
+    const valid = new Set(evs.map(e => e.id));
+    const outside = (plan.withdrawals || []).filter(w => w.a > 0 && w.d && !valid.has(w.id));
+    box.innerHTML = (evs.length ? `<div class="rows" style="margin-top:12px">${evs.map(e => `<div class="row"><span>${esc(monthLabel(e.t))}<br><small class="muted">vendes ${money(e.gross, cur)}, apartas ${money(e.tax, cur)} para la declaración y ${money(e.cost, cur)} se van en cambio y cobros</small>${wdWarnings(e).map(x => `<br><small class="${x.startsWith("⚠️") ? "neg" : "muted"}">${x}</small>`).join("")}</span><span class="r">${money(e.net, cur)}</span></div>`).join("")}
+      <div class="row total"><span>Al final te quedan</span><span class="r">${money(R.det.afterTax, cur)}</span></div></div>
+      <p class="note">El impuesto no te lo descuentan al vender: lo pagas en la declaración de renta del año siguiente. Por eso la página te dice cuánto <b>apartar</b>. Así, lo que recibes es tuyo de verdad.</p>` : "")
+      + outside.map(w => `<p class="note neg">El retiro de ${esc(w.d)} queda fuera de tu horizonte (${esc(monthLabel(1))} – ${esc(monthLabel(Math.round(plan.years * 12)))}) y no se tiene en cuenta.</p>`).join("");
+  }
+
   // ---------------------------------------------------------------- metas
   function renderGoal(R) {
     const box = $("#goal-box"), cur = plan.currency;
@@ -803,6 +860,7 @@
   $("#plan").addEventListener("input", e => {
     if (e.target.name === "currency") return;
     plan = readForm(); save(LS_PLAN, plan); syncOuts();
+    if (["years", "startMonth"].includes(e.target.name)) renderWdList();
     $("#budget-local").dataset.touched = "";
     clearTimeout(tmr); tmr = setTimeout(render, 150);
   });
@@ -810,8 +868,26 @@
     const next = e.target.value, ratio = rateFor(next) / rateFor(plan.currency);
     plan = readForm();
     ["monthly", "income", "initial", "goal"].forEach(k => { plan[k] = Math.round(plan[k] * ratio * 100) / 100; });
+    plan.withdrawals = (plan.withdrawals || []).map(w => ({ ...w, a: Math.round(w.a * ratio * 100) / 100 }));
     plan.currency = next; plan.fx0 = next === "USD" ? 1 : rateFor(next);
-    save(LS_PLAN, plan); writeForm(); render();
+    save(LS_PLAN, plan); writeForm(); renderWdList(); render();
+  });
+  $("#wd-add").addEventListener("click", () => {
+    const months = Math.round(plan.years * 12), d = monthDate(Math.min(months, Math.max(1, Math.round(months / 2))));
+    plan.withdrawals = [...(plan.withdrawals || []), { id: "w" + Date.now().toString(36) + (wdSeq++), d: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`, a: Math.round(monthlyLocal() * 12) || 1000000, n: "" }];
+    save(LS_PLAN, plan); renderWdList(); render();
+  });
+  $("#wd-list").addEventListener("input", e => {
+    const row = e.target.closest(".wd-row"), k = e.target.dataset.k; if (!row || !k) return;
+    e.stopPropagation();
+    const w = plan.withdrawals.find(x => x.id === row.dataset.id); if (!w) return;
+    w[k] = k === "a" ? Math.max(0, parseFloat(e.target.value) || 0) : e.target.value.slice(0, 40);
+    save(LS_PLAN, plan); clearTimeout(tmr); tmr = setTimeout(render, 250);
+  });
+  $("#wd-list").addEventListener("click", e => {
+    const b = e.target.closest("[data-del]"); if (!b) return;
+    plan.withdrawals = plan.withdrawals.filter(x => x.id !== b.dataset.del);
+    save(LS_PLAN, plan); renderWdList(); render();
   });
   $("#broker-box").addEventListener("click", e => {
     const b = e.target.closest("[data-broker]"); if (!b) return;
@@ -900,17 +976,20 @@
   });
   $("#btn-reset").addEventListener("click", () => {
     if (!confirm("¿Volver el plan a los valores iniciales? (Tu cartera no se borra)")) return;
-    plan = { ...DEFAULT_PLAN, fx0: rateFor("COP") }; save(LS_PLAN, plan); writeForm(); render();
+    plan = { ...DEFAULT_PLAN, withdrawals: [], fx0: rateFor("COP") }; save(LS_PLAN, plan); writeForm(); renderWdList(); render();
   });
 
   function sanitizePlan(o) {
     const out = { ...DEFAULT_PLAN };
     for (const k of Object.keys(DEFAULT_PLAN)) {
       if (!(k in o)) continue;
+      if (k === "withdrawals") continue;
       out[k] = NUMERIC.includes(k) ? (parseFloat(o[k]) || 0) : k === "rebalance" ? !!o[k] : String(o[k]).slice(0, 60);
     }
     if (!["top5", "top10", "brk", "all"].includes(out.strategy)) out.strategy = "brk";
     if (!BROKER_KEYS.includes(out.broker)) out.broker = "auto";
+    out.withdrawals = (Array.isArray(o.withdrawals) ? o.withdrawals : []).slice(0, 24).map((w, i) => ({
+      id: String(w.id || "w" + i).slice(0, 20), d: /^\d{4}-\d{2}$/.test(w.d) ? w.d : "", a: Math.max(0, parseFloat(w.a) || 0), n: String(w.n || "").slice(0, 40) }));
     if (!["fixed", "pct"].includes(out.contribMode)) out.contribMode = "fixed";
     if (![1, 3, 6].includes(+out.everyMonths)) out.everyMonths = 1;
     out.years = Math.min(30, Math.max(1, Math.round(out.years)));
@@ -937,7 +1016,7 @@
     if (!codes.includes(plan.currency)) plan.currency = codes.includes("COP") ? "COP" : "USD";
     if (!plan.fx0) plan.fx0 = rateFor(plan.currency);
     save(LS_PLAN, plan);
-    writeForm();
+    writeForm(); renderWdList();
     const upd = new Date(DATA.updated_at);
     $("#data-chip").innerHTML = `Datos al <b>${upd.toLocaleDateString("es-CO", { day: "numeric", month: "short" })}</b> · ${upd.toLocaleTimeString("es-CO", { hour: "2-digit", minute: "2-digit" })}<br>Dólar: <b>${money(rateFor("COP"), "COP")}</b>`;
     $("#sources").innerHTML = (DATA.sources || []).map(s => `<li>${esc(s)}</li>`).join("");
