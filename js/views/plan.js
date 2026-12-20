@@ -3,7 +3,7 @@ import { state, setPlan, compute, DEFAULT_PLAN, NUMERIC, STRATEGIES, isFixed, mo
 import { esc, usd, pct, num, fmtMonth, ymOf, durationText, signed, tone, shortMoney } from "../lib/format.js";
 import { setHTML, icon, $, $$, toast } from "../lib/dom.js";
 import { uid } from "../lib/store.js";
-import { journey, syncPlanStart } from "../core/journey.js";
+import { center, syncInvestPlan } from "../core/model.js";
 import { M, cur, every, brokerCards, horizon } from "./shared.js";
 
 const field = (label, name, attrs = "", hint = "") => `<label class="field"><span>${label}</span><input name="${name}" ${attrs}>${hint ? `<span class="hint">${hint}</span>` : ""}</label>`;
@@ -105,7 +105,7 @@ export function mount(el) {
     const del = e.target.closest("[data-del-wd]");
     if (del) { setPlan({ ...state.plan, withdrawals: state.plan.withdrawals.filter(w => w.id !== del.dataset.delWd) }); renderWdList(); renderDynamic(); }
     if (e.target.closest("#pl-reset") && confirm("¿Restablecer el plan a los valores iniciales? Tus movimientos no se borran.")) {
-      setPlan({ ...DEFAULT_PLAN, fx0: rateFor("COP") }); syncPlanStart(); writeForm(); renderWdList(); renderDynamic(); toast("Plan restablecido");
+      setPlan({ ...DEFAULT_PLAN, fx0: rateFor("COP") }); syncInvestPlan(); writeForm(); renderWdList(); renderDynamic(); toast("Plan restablecido");
     }
   });
   $("#wd-list", el).addEventListener("input", e => {
@@ -150,11 +150,12 @@ function syncOuts() {
   $$("[data-cur]").forEach(s => { s.textContent = P.currency; });
   $$("#plan-form [data-mode]").forEach(el => { el.hidden = el.dataset.mode !== (isFixed() ? "fixed" : "pct"); });
   $$("#plan-form [data-custom]").forEach(el => { el.hidden = P.broker !== "custom"; });
-  // La fecha de inicio no se edita aquí: la decide tu plan de deudas (y se corre si un hito se atrasa).
-  const J = journey(), sm = $("#plan-form [name=startMonth]");
-  sm.disabled = J.has;
-  sm.value = P.startMonth;
-  $("#pl-start-hint").innerHTML = J.has ? `La fija tu <a href="#preparacion">plan de deudas</a>${J.delay ? ` (corrida ${J.delay} ${J.delay === 1 ? "mes" : "meses"} por un hito atrasado)` : ""}` : "";
+  // El aporte y la fecha de inicio no se editan aquí: salen de tu plan (lo que sobra del 20 %), mes a mes.
+  const L = center(), locked = !!L && P.currency === "COP";
+  for (const n of ["startMonth", "monthly", "contribMode", "everyMonths"]) $$(`#plan-form [name=${n}]`).forEach(i => { i.disabled = locked; });
+  $("#plan-form [name=startMonth]").value = P.startMonth;
+  $("#plan-form [name=monthly]").value = P.monthly;
+  $("#pl-start-hint").innerHTML = locked ? `La fija tu plan: cuando no debas nada y el fondo esté completo. El aporte varía mes a mes; ver <a href="#bolsas">Bolsas y tu 20 %</a>.` : "";
 }
 function renderWdList() {
   const ws = state.plan.withdrawals, last = ymOf(monthDate(planMonths()));

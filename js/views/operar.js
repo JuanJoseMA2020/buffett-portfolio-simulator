@@ -1,5 +1,5 @@
 // Operar: comprar (con desglose de costos) y retirar (con impuestos por lote y lo que recibes limpio).
-import { state, compute, portfolio, monthlyLocal, fxNow, STRATEGIES } from "../core/model.js";
+import { state, compute, portfolio, monthlyLocal, fxNow, STRATEGIES, center } from "../core/model.js";
 import { esc, usd, pct, num, todayISO } from "../lib/format.js";
 import { setHTML, icon, $, $$, toast } from "../lib/dom.js";
 import { withdrawalTicket } from "../lib/finance.js";
@@ -52,7 +52,8 @@ export function render() {
 function renderBuy() {
   const R = compute(); if (!R) return;
   const pf = portfolio();
-  const def = Math.round(monthlyLocal() * state.plan.everyMonths + (pf.tx.length ? 0 : state.plan.initial));
+  // Monto sugerido: lo que tu plan dice que toca invertir este mes (lo que sobra del 20 %).
+  const L = center(), def = Math.round(L?.now.invest || monthlyLocal() * state.plan.everyMonths + (pf.tx.length ? 0 : state.plan.initial));
   if (!$("#op-amount")) {
     setHTML("#op-buy", `<div class="grid g-main">
       <article class="card">

@@ -1,5 +1,6 @@
+import { sanitizeRecords } from "../core/ledger.js";
 // Almacenamiento local con validación de esquema. Nada sale del dispositivo: no hay servidor ni cuentas.
-const KEYS = { plan: "cp.plan.v1", tx: "cp.tx.v1", log: "cp.log.v1", debts: "cp.debts.v1", prefs: "cp.prefs.v1", seen: "cp.seen.v1", myplan: "cp.myplan.v1", progress: "cp.progress.v1" };
+const KEYS = { plan: "cp.plan.v1", tx: "cp.tx.v1", log: "cp.log.v1", debts: "cp.debts.v1", prefs: "cp.prefs.v1", seen: "cp.seen.v1", myplan: "cp.myplan.v1", progress: "cp.progress.v1", ledger: "cp.ledger.v1" };
 const LEGACY = { plan: "fb.plan.v3", tx: "fb.tx.v1", log: "fb.log.v1", seen: "fb.seen.v1" };
 const MAX_ITEMS = 5000;
 
@@ -84,11 +85,13 @@ export const store = {
   myplan: () => sanitizeMyPlan(read(KEYS.myplan)),
   saveMyPlan: p => write(KEYS.myplan, sanitizeMyPlan(p)),
   progress: () => sanitizeProgress(read(KEYS.progress)),
+  ledger: () => sanitizeRecords(read(KEYS.ledger)),
+  saveLedger: r => write(KEYS.ledger, sanitizeRecords(r)),
   saveProgress: p => write(KEYS.progress, sanitizeProgress(p)),
   seen: () => read(KEYS.seen) || {},
   saveSeen: s => write(KEYS.seen, s),
   /** Respaldo completo en JSON. */
-  exportAll: () => ({ app: "compuesto", version: 1, exported_at: new Date().toISOString(), plan: read(KEYS.plan), tx: read(KEYS.tx) || [], log: read(KEYS.log) || [], debts: read(KEYS.debts), myplan: read(KEYS.myplan), progress: read(KEYS.progress) }),
+  exportAll: () => ({ app: "compuesto", version: 1, exported_at: new Date().toISOString(), plan: read(KEYS.plan), tx: read(KEYS.tx) || [], log: read(KEYS.log) || [], debts: read(KEYS.debts), myplan: read(KEYS.myplan), progress: read(KEYS.progress), ledger: read(KEYS.ledger) }),
   /** Importa un respaldo validando cada registro; descarta lo que no cumpla el esquema. */
   importAll(obj) {
     if (!obj || typeof obj !== "object") throw new Error("Archivo no válido");
@@ -99,6 +102,7 @@ export const store = {
     if (obj.debts) write(KEYS.debts, sanitizeDebts(obj.debts));
     if (obj.myplan && sanitizeMyPlan(obj.myplan)) write(KEYS.myplan, sanitizeMyPlan(obj.myplan));
     if (obj.progress) write(KEYS.progress, sanitizeProgress(obj.progress));
+    if (obj.ledger) write(KEYS.ledger, sanitizeRecords(obj.ledger));
     return { tx: tx.length, log: log.length };
   },
   /** Borra todos los datos de esta app en este dispositivo (incluida la versión anterior). */

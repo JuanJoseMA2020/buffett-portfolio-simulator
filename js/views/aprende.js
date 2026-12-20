@@ -32,12 +32,12 @@ export function render() {
   setHTML("#ap-body", `
   <section class="card" id="g-uso"><h2>${icon("info")} Cómo usar Compuesto</h2>
     <ol>
-      <li><b>Deudas y punto de partida.</b> Escribe tus deudas y gastos. La app calcula cuándo puedes empezar a invertir sin quitarle dinero a algo más urgente.</li>
-      <li><b>Plan.</b> Define cuánto aportas, desde cuándo, con qué app y qué compras. Puedes programar retiros futuros.</li>
-      <li><b>Operar → Comprar.</b> El día de compra escribe el monto: verás cuánto se va en cambio de moneda, depósito y comisión, y cuántas acciones comprar. Después de comprar en tu app, registra la compra aquí con los valores reales.</li>
-      <li><b>Portafolio.</b> Cuánto vale hoy, cuánto has ganado y de dónde viene la ganancia (las acciones o el dólar), comparado con el S&amp;P 500.</li>
-      <li><b>Operar → Vender.</b> Antes de retirar, escribe cuánto quieres recibir limpio: la app calcula qué vender, impuestos y costos.</li>
-      <li><b>Bitácora.</b> Anota cómo te sientes en cada compra. En la próxima caída, releerlo te ayuda a seguir el plan.</li>
+      <li><b>Mando.</b> Tu tablero: cuánto debes, la Fiducuenta, el Mutuo, lo invertido y si vas a tiempo o tarde frente al plan.</li>
+      <li><b>Mes a mes.</b> Cada quincena tacha lo que ya hiciste. Si pagaste otro monto, toca la cifra y escribe la real. Si la nómina llegó distinta, corrige la colilla. Si sobra o falta plata, elige a dónde fue. Todo se recalcula solo.</li>
+      <li><b>Saldos del banco.</b> Al cierre del mes, en «Así cierras», puedes escribir el saldo real de cada crédito y de la Fiducuenta. Es lo más exacto.</li>
+      <li><b>Deudas.</b> Cuándo muere cada crédito, comparado con el plan. Si te cambian la tasa, regístrala ahí.</li>
+      <li><b>Bolsas y tu 20 %.</b> Tu 20 % se reparte: primero Mutuo, luego el fondo de emergencias y lo que sobra se invierte. Ahí eliges qué parte de lo que sobra va a inversión.</li>
+      <li><b>Invertir.</b> Cuando el plan lo diga, en «Comprar y retirar» ves cuánto comprar y los costos. En «Portafolio», cuánto vale y cuánto has ganado.</li>
     </ol>
     <p class="note">Usa el botón del ojo (arriba a la derecha) para ocultar las cifras si alguien mira tu pantalla.</p>
   </section>
@@ -50,8 +50,8 @@ export function render() {
       <tr><th scope="row">Rentabilidad real según tus fechas (TIR)</th><td><span class="badge pos">Sí</span></td><td><span class="badge">Parcial</span></td></tr>
       <tr><th scope="row">Ganancia por acciones vs. por el dólar</th><td><span class="badge pos">Sí</span></td><td><span class="badge">No</span></td></tr>
       <tr><th scope="row">Cálculo de un retiro con impuestos por antigüedad</th><td><span class="badge pos">Sí</span></td><td><span class="badge">No</span></td></tr>
-      <tr><th scope="row">Plan de deudas y fecha de inicio</th><td><span class="badge pos">Sí</span></td><td><span class="badge">No</span></td></tr>
-      <tr><th scope="row">Privacidad</th><td><span class="badge pos">Sí</span> sin cuenta ni anuncios; tus datos no salen del equipo</td><td><span class="badge">No</span> cuenta, publicidad y seguimiento</td></tr>
+      <tr><th scope="row">Plan de deudas mes a mes y fecha de inicio</th><td><span class="badge pos">Sí</span></td><td><span class="badge">No</span></td></tr>
+      <tr><th scope="row">Privacidad</th><td><span class="badge pos">Sí</span> sin cuenta ni anuncios; lo que registras se queda en este equipo (el plan base sí está publicado con el sitio)</td><td><span class="badge">No</span> cuenta, publicidad y seguimiento</td></tr>
       <tr><th scope="row">Precio al segundo y noticias</th><td><span class="badge">No</span> cierre diario</td><td><span class="badge pos">Sí</span> ahí son mejores</td></tr>
     </tbody></table></div>
     <p class="note">Para un plan de varios años, mirar el precio cada minuto no ayuda: suele llevar a malas decisiones.</p>

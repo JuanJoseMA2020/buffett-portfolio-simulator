@@ -2,6 +2,7 @@
 import { store } from "../lib/store.js";
 import { buildLots, valuation, cashFlows, performance, replicate, monthlyHistory, maxDrawdown } from "../lib/finance.js";
 import { todayISO, ymOf } from "../lib/format.js";
+import { run as runLedger, investSchedule } from "./ledger.js";
 
 const Sim = globalThis.Sim;
 export { Sim };
@@ -28,7 +29,35 @@ export const STRATEGIES = {
   all: { name: "Portafolio completo", short: "Completo", desc: "Réplica de todas las posiciones. Muchas órdenes pequeñas: solo para montos grandes." },
 };
 
-export const state = { data: null, quotes: null, plan: null, prefs: store.prefs(), rev: 0 };
+export const state = { data: null, quotes: null, plan: null, planData: null, prefs: store.prefs(), rev: 0 };
+
+// ------------------------------------------------------------------ centro: tu plan real (deudas, ahorro, inversión)
+let lcache = { rev: -1, L: null };
+/** Compras registradas por mes, en pesos (para que el plan sepa cuánto invertiste de verdad). */
+function investedByMonth() {
+  const out = {}, fx = state.data?.fx?.rates?.COP || 4000;
+  for (const t of store.tx()) if (t.type === "buy") { const ym = t.date.slice(0, 7); out[ym] = (out[ym] || 0) + (t.shares * t.price + t.fee) * (t.fx || fx); }
+  return out;
+}
+/** Resultado del motor del plan (en caché por versión). null si el plan no cargó. */
+export function center() {
+  if (!state.planData) return null;
+  if (lcache.rev === state.rev && lcache.L) return lcache.L;
+  lcache = { rev: state.rev, L: runLedger(state.planData, store.ledger(), { today: ymOf(new Date()), invested: investedByMonth() }) };
+  return lcache.L;
+}
+/** Guarda cambios en tus registros del plan y recalcula todo. */
+export function saveRecords(mut) { const r = store.ledger(); mut(r); store.saveLedger(r); state.rev++; syncInvestPlan(); }
+/** El plan de inversión (fecha de inicio y aporte) sale del motor: lo que sobra del 20 %. */
+export function syncInvestPlan() {
+  const L = center(); if (!L || !state.plan) return;
+  const start = L.investStart || state.plan.startMonth;
+  const first = L.byYM[start]?.planInvest || L.byYM[start]?.invest || state.plan.monthly;
+  if (state.plan.startMonth !== start || state.plan.monthly !== Math.round(first) || state.plan.contribMode !== "fixed" || state.plan.everyMonths !== 1) {
+    state.plan = { ...state.plan, startMonth: start, monthly: Math.round(first), contribMode: "fixed", everyMonths: 1 };
+    store.savePlan(state.plan); state.rev++;
+  }
+}
 
 // ------------------------------------------------------------------ plan
 export function sanitizePlan(o) {
@@ -165,6 +194,9 @@ export function simParams() {
     alpha: P.alpha / 100, anchor: P.anchor / 100, withholding: P.withholding / 100, cgt: P.cgt / 100,
     rebalance: !!P.rebalance, withdrawals: planWithdrawals(),
   };
+  // Aportes mes a mes desde el motor del plan (varían: pausas para completar el fondo, aumentos de sueldo).
+  const L = center();
+  if (L && P.currency === "COP") base.contribs = investSchedule(L, P.startMonth, Math.round(P.years * 12));
   const b = activeBroker(base);
   for (const k of Sim.COST_KEYS) base[k] = b[k] || 0;
   if (isUsd) base.fxSpread = 0;

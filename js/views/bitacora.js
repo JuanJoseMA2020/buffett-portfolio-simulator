@@ -4,8 +4,9 @@ import { esc, usd, pct, spct, tone, num, fmtDate, fmtMonth, parseISO, todayISO }
 import { setHTML, icon, $, kpi, toast } from "../lib/dom.js";
 import { store, uid } from "../lib/store.js";
 import { MOODS } from "./operar.js";
-import { M, fmtD } from "./shared.js";
+import { M } from "./shared.js";
 import { journey } from "../core/journey.js";
+import { DEBTS } from "../core/ledger.js";
 
 const moodName = k => MOODS.find(m => m[0] === k)?.[1];
 let noteMood = null, filter = "all";
@@ -81,7 +82,13 @@ export function render() {
   }
   // hitos de tu plan de deudas que marcaste como hechos
   const J = journey();
-  if (J.has) for (const st of J.steps.filter(x => x.doneOn)) ev.push({ kind: "milestone", date: st.doneOn, title: st.title, text: `Hito de tu plan (previsto para el ${fmtD(st.iso)}). ${st.detail}` });
+  // hitos del plan que ya pasaron, calculados con lo que registras en Mes a mes
+  if (J.has) {
+    const L = J.L, today = todayISO().slice(0, 7), endOf = ym => `${ym}-28`;
+    for (const d of DEBTS) { const r = L.rows.find(x => x.bal[d.k] < 1); if (r && r.ym <= today) ev.push({ kind: "milestone", date: endOf(r.ym), title: `${d.short} pagado`, text: "Una deuda menos." }); }
+    if (L.debtFree && L.debtFree <= today) ev.push({ kind: "milestone", date: endOf(L.debtFree), title: "Sin deudas", text: "Desde aquí tu plata trabaja para ti." });
+    if (L.fundReady && L.fundReady <= today) ev.push({ kind: "milestone", date: endOf(L.fundReady), title: "Fondo de emergencias completo", text: "Ya puedes invertir lo que sobra de tu 20 %." });
+  }
   // reporte de Berkshire
   const f = state.data.filing, owned = new Set(pf.val.rows.map(r => r.ticker));
   const moves = state.data.holdings.filter(h => h.ticker && h.change && h.change !== "SIN CAMBIO").sort((a, b) => (owned.has(b.ticker) - owned.has(a.ticker)) || b.weight - a.weight).slice(0, 6);
@@ -109,7 +116,7 @@ export function render() {
     if (x.kind === "note") return `<li class="ev note"><span class="ev-ic">${icon("book")}</span><div><div class="ev-h">${d}${mood}<button type="button" class="x" data-del-log="${esc(x.e.id)}" aria-label="Borrar nota">${icon("x")}</button></div><blockquote>${esc(x.e.text)}</blockquote></div></li>`;
     if (x.kind === "brk") return `<li class="ev brk"><span class="ev-ic">${icon("building")}</span><div><div class="ev-h">${d}</div><b>${esc(x.title)}</b><ul class="plain">${x.list.map(t => `<li>${esc(t)}</li>`).join("")}</ul></div></li>`;
     return `<li class="ev milestone"><span class="ev-ic">${icon("check")}</span><div><div class="ev-h">${d}</div><b>${esc(x.title)}</b><small>${esc(x.text)}</small></div></li>`;
-  }).join("") : `<li class="empty">${icon("book")}<p>Sin eventos todavía. Marca los hitos de <a href="#preparacion">tu plan de deudas</a>, registra una compra en Operar o escribe una nota.</p></li>`);
+  }).join("") : `<li class="empty">${icon("book")}<p>Sin eventos todavía. Tacha lo que haces en <a href="#mes">Mes a mes</a>, registra una compra en Operar o escribe una nota.</p></li>`);
 
   // patrón por estado de ánimo
   const groups = {};

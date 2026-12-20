@@ -116,7 +116,9 @@
     for (let t = 1; t <= months; t++) {
       const income = p.income * Math.pow(1 + p.incomeGrowth, Math.floor((t - 1) / 12));
       const paused = p.pauseFrom != null && t >= p.pauseFrom && t < p.pauseFrom + (p.pauseMonths || 0);
-      const save = paused ? 0 : income * p.savingsRate;
+      // Con `contribs` (aportes mes a mes del plan), savingsRate actúa como multiplicador (1 = tal cual).
+      const base = Array.isArray(p.contribs) && p.contribs.length ? (p.contribs[t - 1] ?? p.contribs[p.contribs.length - 1]) : income;
+      const save = paused ? 0 : base * p.savingsRate;
       pocket += save;
       const fx = p.fx0 * Math.pow(1 + p.devaluation, t / 12);
       const invest = t % k === 0 || t === months;

@@ -26,7 +26,7 @@ export function mount(el) {
         </form>
       </article>
       <article class="card"><div class="card-h"><div><h2>Resultado al final del plan</h2></div><button type="button" class="btn sm ghost" id="st-tbl">Ver tabla</button></div>
-        <div class="kpis" id="st-kpis"></div>
+        <div class="kpis fit" id="st-kpis"></div>
         <div class="chart"><canvas id="ch-stress" aria-label="Plan base frente al escenario"></canvas></div><div class="chart-tbl" id="st-tbl-v" hidden></div>
       </article>
     </div>
@@ -76,7 +76,7 @@ function draw() {
   $("#o-extra").textContent = extra ? `+${pct(extra)} sobre tu aporte` : "ninguno";
 
   const month = (y - 1) * 12 + 6, shock = drop > 0 ? { month, drop } : null;
-  const boost = isFixed() ? { income: p.income * (1 + extra) } : { savingsRate: Math.min(1, p.savingsRate * (1 + extra)) };
+  const boost = p.contribs ? { savingsRate: p.savingsRate * (1 + extra) } : isFixed() ? { income: p.income * (1 + extra) } : { savingsRate: Math.min(1, p.savingsRate * (1 + extra)) };
   const scen = { ...p, ...boost, shock, pauseFrom: pause ? month + 1 : null, pauseMonths: pause };
   const base = R.det, sc = Sim.simulate(R.assets, scen);
   const keep = Sim.simulate(R.assets, { ...p, shock });

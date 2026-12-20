@@ -1,0 +1,268 @@
+// Motor del plan: une el plan quincena a quincena (data/plan.json) con lo que de verdad pasó (lo que tachas,
+// los montos reales, tus colillas, saldos y tasas nuevas) y proyecta hacia adelante: deudas, Fiducuenta,
+// Mutuo, fondo de vivienda e inversión. Es la única fuente de verdad: todas las secciones leen de aquí.
+//
+// Idea central (fácil de auditar): el saldo real = el saldo del plan + una diferencia acumulada.
+// Esa diferencia crece con el interés de cada deuda y cambia cuando pagas más o menos de lo planeado.
+
+export const DEBTS = [
+  { k: "tc", name: "Tarjeta Bancolombia", short: "Tarjeta", ea: Math.pow(1.021003, 12) - 1, rate: "2,1003 % mensual", re: /tarjeta/i, nom: null, start: 3000000 },
+  { k: "c3", name: "Crédito 3 · libre inversión", short: "Crédito 3", ea: 0.132, rate: "13,2 % E.A.", re: /Crédito 3/, nom: /^Cuota Crédito 3/, start: 7430018 },
+  { k: "c2", name: "Crédito 2 · unifica variable", short: "Crédito 2", ea: 0.162, rate: "16,2 % E.A.", re: /Crédito 2/, nom: /^Cuota Crédito 2/, start: 9406286 },
+  { k: "c1", name: "Crédito 1 · unifica fija", short: "Crédito 1", ea: Math.pow(1 + 0.1 / 12, 12) - 1, rate: "10 % N.A.", re: /Crédito 1/, nom: /^Cuota Crédito 1/, start: 33619669 },
+];
+export const DEBT_START = DEBTS.reduce((s, d) => s + d.start, 0); // saldos al 14 dic 2026
+
+// Constantes del plan (Especificación, parte E). Todo lo proyectado desde 2029 es estimado.
+export const K = {
+  MUT0: 3294247, FEB0: 7924126, CES0: 6718083, CES_APTO: 4880000, CES_2027: 7020225,
+  N2028: 6489598, RAISE: 0.025, MUT_OWN_2028: 326000, BONO: 23325000, SVA_BONO: 11250000, PRIMA: 12758030, INT_CES: 842000,
+  FIDU_EA: 0.0875, RENTA: 4e6, MUT_FREE: "2029-04", END: "2040-12",
+};
+const mRate = ea => Math.pow(1 + ea, 1 / 12) - 1;
+export const ymAdd = (ym, n) => { const [y, m] = ym.split("-").map(Number), d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
+export const ymDiff = (a, b) => { const [ay, am] = a.split("-").map(Number), [by, bm] = b.split("-").map(Number); return (by - ay) * 12 + bm - am; };
+
+// ------------------------------------------------------------------ clasificación de ítems y bloques
+export const blockKey = (mo, bi) => `${mo.id}|${bi}`;
+export const itemKey = (mo, bi, ii) => `${mo.id}|${bi}|${ii}`;
+export const isNomina = b => b.tit === "Nómina";
+const PAY = /^(Abono|Pagar la tarjeta|Pagar el saldo|Completar la cancelación|Último pago)/;
+export function debtOf(it) {
+  if (!PAY.test(it.l)) return null;
+  const d = DEBTS.find(x => x.re.test(it.l));
+  return d ? d.k : null;
+}
+export function groupOf(it) {
+  if (it.ti) return "ti";
+  if (/^(Inicial|Celular|Ayuda|Aporte al hogar)/.test(it.l)) return "fijos";
+  if (debtOf(it) || /^Guardar para el (abono|mínimo)|^Isabel abona/.test(it.l)) return "deudas";
+  if (/Fiducuenta|^Mutuo|^Colchón|^Bolsillos|^Apartado|^Pagar la declaración/.test(it.l)) return "ahorro";
+  return "apto";
+}
+export const GROUPS = { fijos: "Gastos fijos", deudas: "Deudas", ahorro: "Ahorro y reservas", apto: "Apartamento", ti: "Para ti" };
+const isFidu = it => !it.ti && /Fiducuenta/.test(it.l);
+const isMutX = it => /^Mutuo: aporte extraordinario/.test(it.l);
+const nomSum = (nom, re) => (nom || []).filter(([c]) => re.test(c)).reduce((s, [, v]) => s + v, 0);
+
+/** Meta del fondo de emergencias: máx(4 M, k × 50 % de la nómina base). k = 0 antes de mar 2028, 3 en 2028, luego `months`. */
+export const fundTarget = (ym, half, months = 6) => Math.max(4e6, (ym < "2028-03" ? 0 : ym <= "2028-12" ? 3 : months) * half);
+
+// ------------------------------------------------------------------ registros del usuario
+export const EMPTY = () => ({ v: 1, checks: {}, amt: {}, nom: {}, neto: {}, diff: {}, extra: [], bal: {}, rates: {}, params: { investShare: 100, fundMonths: 6 } });
+const isYM = v => /^\d{4}-\d{2}$/.test(v);
+const num = v => (Number.isFinite(+v) ? +v : 0);
+/** Valida lo guardado en el dispositivo (o un respaldo) y descarta lo que no cumpla el esquema. */
+export function sanitizeRecords(o) {
+  const r = EMPTY(); if (!o || typeof o !== "object") return r;
+  const keyOK = k => typeof k === "string" && k.length < 40 && /^\d{4}-\d{2}\|\d+(\|\d+)?$/.test(k);
+  for (const [k, v] of Object.entries(o.checks || {})) if (keyOK(k) && v) r.checks[k] = 1;
+  for (const [k, v] of Object.entries(o.amt || {})) if (keyOK(k) && Number.isFinite(+v) && +v >= 0) r.amt[k] = Math.round(+v);
+  for (const [k, v] of Object.entries(o.neto || {})) if (keyOK(k) && Number.isFinite(+v) && +v >= 0) r.neto[k] = Math.round(+v);
+  for (const [k, v] of Object.entries(o.diff || {})) if (keyOK(k) && ["ti", "deuda", "fidu"].includes(v)) r.diff[k] = v;
+  for (const [k, v] of Object.entries(o.nom || {})) if (keyOK(k) && Array.isArray(v)) r.nom[k] = v.slice(0, 30).filter(x => Array.isArray(x) && typeof x[0] === "string").map(([c, a]) => [c.slice(0, 80), Math.round(num(a))]);
+  r.extra = (Array.isArray(o.extra) ? o.extra : []).slice(0, 500).filter(x => x && isYM(x.ym) && ["abono", "fidu", "mutuo"].includes(x.kind))
+    .map(x => ({ id: String(x.id || Math.random().toString(36).slice(2)).slice(0, 24), ym: x.ym, kind: x.kind, debt: DEBTS.some(d => d.k === x.debt) ? x.debt : null, a: Math.round(num(x.a)), note: String(x.note || "").slice(0, 80) }));
+  for (const [ym, v] of Object.entries(o.bal || {})) {
+    if (!isYM(ym) || !v || typeof v !== "object") continue;
+    const out = {}; for (const k of ["tc", "c1", "c2", "c3", "fidu", "mutuo"]) if (v[k] != null && Number.isFinite(+v[k]) && +v[k] >= 0) out[k] = Math.round(+v[k]);
+    if (Object.keys(out).length) r.bal[ym] = out;
+  }
+  for (const d of DEBTS) { const x = o.rates?.[d.k]; if (x && Number.isFinite(+x.ea) && +x.ea >= 0 && +x.ea < 2 && isYM(x.from)) r.rates[d.k] = { ea: +x.ea, from: x.from }; }
+  const p = o.params || {};
+  r.params.investShare = Math.min(100, Math.max(0, Number.isFinite(+p.investShare) ? +p.investShare : 100));
+  r.params.fundMonths = [3, 4, 5, 6, 9, 12].includes(+p.fundMonths) ? +p.fundMonths : 6;
+  return r;
+}
+
+// ------------------------------------------------------------------ motor
+/**
+ * @param plan  data/plan.json ({ months:[...] })
+ * @param rec   registros del usuario (sanitizeRecords)
+ * @param opt   { today: "AAAA-MM", invested: { "AAAA-MM": pesos comprados ese mes } }
+ */
+export function run(plan, rec, opt = {}) {
+  const M = plan.months, today = opt.today || new Date().toISOString().slice(0, 7), invested = opt.invested || {};
+  const share = rec.params.investShare / 100, fMonths = rec.params.fundMonths;
+  const rf = mRate(K.FIDU_EA);
+  const rateOf = (d, ym) => { const o = rec.rates[d.k]; return mRate(o && ym >= o.from ? o.ea : d.ea); };
+  const dd = Object.fromEntries(DEBTS.map(d => [d.k, 0]));          // diferencia real − plan por deuda
+  let fd = 0, md = 0, fvd = 0;                                       // diferencias de Fiducuenta, Mutuo y vivienda
+  let planMut = K.MUT0, feb = K.FEB0, ces = 0, sva = [], fv = 0;
+  let prev = { bal: Object.fromEntries(DEBTS.map(d => [d.k, d.start])), plan: Object.fromEntries(DEBTS.map(d => [d.k, d.start])), fidu: 0, tot: DEBT_START };
+  const rows = [];
+
+  const extrasOf = ym => rec.extra.filter(x => x.ym === ym);
+  const lastCuota = Object.fromEntries(DEBTS.map(d => [d.k, 0])); // última cuota por nómina de cada crédito (mensual)
+
+  // -------- meses con plan detallado (dic 2026 – dic 2028)
+  for (const mo of M) {
+    const ym = mo.id, status = ym < today ? "past" : ym === today ? "now" : "future";
+    const pay = Object.fromEntries(DEBTS.map(d => [d.k, 0])); // pagos de más (+) o de menos (−) frente al plan
+    const planAbono = Object.fromEntries(DEBTS.map(d => [d.k, 0])); // abonos (no cuotas) que el plan hace este mes
+    let colilla = false;
+    for (const d of DEBTS) if (d.nom) { const c = -mo.blocks.reduce((s, b) => s + nomSum(b.nom, d.nom), 0); if (c > 0) lastCuota[d.k] = c; }
+    let tiDelta = 0, loose = 0, checked = 0, total = 0, recorded = false;
+    const blocks = mo.blocks.map((b, bi) => {
+      const bk = blockKey(mo, bi);
+      let netoReal = b.neto;
+      if (isNomina(b) && rec.nom[bk]) {
+        recorded = true; colilla = true;
+        const planNom = b.nom || [], realNom = rec.nom[bk];
+        const sum = (arr, re) => nomSum(arr, re);
+        netoReal = b.neto + realNom.reduce((s, [, v]) => s + v, 0) - planNom.reduce((s, [, v]) => s + v, 0);
+        for (const d of DEBTS) if (d.nom) pay[d.k] += -(sum(realNom, d.nom) - sum(planNom, d.nom));
+        md += -(sum(realNom, /^Mutuo/) - sum(planNom, /^Mutuo/)) * 1.5;
+        feb += -(sum(realNom, /^Ahorro FEBANC/) - sum(planNom, /^Ahorro FEBANC/));
+      } else if (!isNomina(b) && rec.neto[bk] != null) { netoReal = rec.neto[bk]; recorded = true; }
+      let itemsDelta = 0;
+      const items = b.items.map((it, ii) => {
+        const key = itemKey(mo, bi, ii), real = rec.amt[key] ?? it.a, delta = real - it.a, done = !!rec.checks[key];
+        total++; if (done) checked++;
+        if (rec.amt[key] != null) recorded = true;
+        const dk = debtOf(it);
+        if (dk) { pay[dk] += delta; planAbono[dk] += it.a; }
+        else if (isFidu(it)) fd += delta;
+        else if (isMutX(it)) md += delta;
+        else if (it.ti) tiDelta += delta;
+        if (!it.x) itemsDelta += delta;
+        return { ...it, key, real, delta, done, group: groupOf(it), debt: dk };
+      });
+      // Lo que llegó de más o de menos y no se repartió: va a donde elegiste (por defecto, «para ti»).
+      const rest = netoReal - b.neto - itemsDelta, where = rec.diff[bk] || "ti";
+      if (Math.abs(rest) >= 1) {
+        if (where === "deuda") { const alive = DEBTS.find(d => prev.bal[d.k] > 0); if (alive) pay[alive.k] += rest; else fd += rest; }
+        else if (where === "fidu") fd += rest;
+        else tiDelta += rest;
+      }
+      return { ...b, bi, key: bk, netoReal, rest, where, items, assigned: Math.abs(rest) < 1 || !!rec.diff[bk] };
+    });
+    for (const x of extrasOf(ym)) { recorded = true; if (x.kind === "abono" && x.debt) pay[x.debt] += x.a; else if (x.kind === "fidu") fd += x.a; else if (x.kind === "mutuo") md += x.a; }
+
+    // Bola de nieve: si una deuda quedó debiendo más que en el plan, los abonos grandes de este mes
+    // (bono, primas) van primero a ella, en el orden del plan (tarjeta, Crédito 3, Crédito 2, Crédito 1).
+    for (const a of DEBTS) {
+      let owe = prev.bal[a.k] - prev.plan[a.k];
+      for (const b of DEBTS) {
+        if (owe <= 0 || b === a || planAbono[b.k] <= 0) continue;
+        const x = Math.min(owe, planAbono[b.k] + Math.min(0, pay[b.k]));
+        if (x > 0) { pay[a.k] += x; pay[b.k] -= x; planAbono[b.k] -= x; owe -= x; }
+      }
+    }
+    // Una deuda que el plan ya daba por pagada sigue cobrando su cuota por nómina (si no registraste la colilla).
+    for (const d of DEBTS) if (!colilla && prev.plan[d.k] === 0 && prev.bal[d.k] > 0 && lastCuota[d.k]) {
+      const c = Math.min(prev.bal[d.k], lastCuota[d.k]); pay[d.k] += c; tiDelta -= c;
+    }
+    // deudas
+    const bal = {}, planBal = mo.d;
+    let freed = 0;
+    for (const d of DEBTS) {
+      const r = rateOf(d, ym), rp = mRate(d.ea);
+      dd[d.k] = dd[d.k] * (1 + r) + prev.plan[d.k] * (r - rp) - pay[d.k];
+      let b = planBal[d.k] + dd[d.k];
+      const snap = rec.bal[ym]?.[d.k];
+      if (snap != null) { b = snap; dd[d.k] = b - planBal[d.k]; }
+      if (b < 0) { freed += -b; dd[d.k] = -planBal[d.k]; b = 0; }
+      if (b < 1) { dd[d.k] -= b; b = 0; } // residuos de decimales: menos de 1 peso es 0
+      bal[d.k] = b;
+    }
+    // Si quedó deuda que el plan ya daba por pagada, se cubre con lo que iba a la Fiducuenta ese mes.
+    let cover = 0;
+    for (const d of DEBTS) if (planBal[d.k] === 0 && bal[d.k] > 0) {
+      const use = Math.min(bal[d.k], Math.max(0, (mo.fidm || 0) - cover));
+      bal[d.k] -= use; dd[d.k] -= use; cover += use;
+      if (bal[d.k] < 1) { dd[d.k] -= bal[d.k]; bal[d.k] = 0; }
+    }
+    const tot = DEBTS.reduce((s, d) => s + bal[d.k], 0);
+
+    // Mutuo, FEBANC, cesantías, SVA, vivienda (historia del plan)
+    const own = mo.ahp?.mut || 2 * (mo.mut || 0);
+    planMut += own * 1.5 + mo.blocks.flatMap(b => b.items).filter(isMutX).reduce((s, i) => s + i.a, 0);
+    if (ym < "2028-03") feb += mo.ahp?.feb || 0; else if (ym === "2028-03") feb = 0;
+    if (ym === "2026-12") ces = K.CES0; if (ym === "2027-04") ces -= K.CES_APTO; if (ym === "2028-02") ces += K.CES_2027;
+    if (mo.blocks.some(b => /^Bono/.test(b.tit))) sva.push({ a: K.SVA_BONO, free: `${mo.y + 3}-03` });
+    fv = mo.fv || 0;
+
+    // Fiducuenta e inversión
+    const half = mo.law ? mo.law.N / 2 : 0, T = fundTarget(ym, half, fMonths);
+    fd = fd * (1 + rf) + freed - cover;
+    let fidu = mo.fidu + fd;
+    const eligible = prev.tot < 1 && tot < 1 && prev.fidu >= fundTarget(ym, half, fMonths) && ym >= "2028-03";
+    const planInvest = eligible ? Math.round((mo.fidm || 0) * share) : 0;
+    const realInvest = status === "past" ? (invested[ym] || 0) : Math.max(planInvest, invested[ym] || 0);
+    fd -= realInvest; fidu -= realInvest;
+    if (rec.bal[ym]?.fidu != null) { fd += rec.bal[ym].fidu - fidu; fidu = rec.bal[ym].fidu; }
+    let mutuo = planMut + md;
+    if (rec.bal[ym]?.mutuo != null) { md += rec.bal[ym].mutuo - mutuo; mutuo = rec.bal[ym].mutuo; }
+
+    const row = {
+      ym, lab: mo.lab, short: mo.short, y: mo.y, m: mo.m, src: "plan", status, blocks, checked, total, recorded,
+      plan: { bal: { ...planBal }, tot: DEBTS.reduce((s, d) => s + planBal[d.k], 0), fidu: mo.fidu, mutuo: planMut, ti: mo.ti, fv },
+      bal, tot, fidu, mutuo, feb, ces, fv: fv + fvd, sva: sva.reduce((s, x) => s + x.a, 0), svaFree: sva.filter(x => ym >= x.free).reduce((s, x) => s + x.a, 0),
+      recBal: rec.bal[ym] || null, ti: mo.ti + tiDelta, tiDelta, T, half, N: mo.law?.N || 0, fidm: mo.fidm || 0, mutOwn: own,
+      planInvest, invest: realInvest, pay, freed, cover,
+    };
+    rows.push(row);
+    prev = { bal, plan: { ...planBal }, fidu, tot };
+  }
+
+  // -------- proyección 2029+ (escenario base del plan; estimado)
+  let fidu = prev.fidu, mutuo = rows.at(-1).mutuo, bal = { ...prev.bal }, renA = 0;
+  for (let ym = "2029-01"; ym <= K.END; ym = ymAdd(ym, 1)) {
+    const [y, m] = ym.split("-").map(Number), g = Math.pow(1 + K.RAISE, y - 2028), N = K.N2028 * g, half = N / 2;
+    const status = ym < today ? "past" : ym === today ? "now" : "future";
+    const own = K.MUT_OWN_2028 * g, mf = 0.2 * N - own, T = fundTarget(ym, half, fMonths);
+    const pay = Object.fromEntries(DEBTS.map(d => [d.k, 0]));
+    for (const x of extrasOf(ym)) { if (x.kind === "abono" && x.debt) pay[x.debt] += x.a; else if (x.kind === "fidu") fidu += x.a; else if (x.kind === "mutuo") mutuo += x.a; }
+    let budget = mf, cover = 0, over = 0;
+    for (const d of DEBTS) {
+      const nb = bal[d.k] * (1 + rateOf(d, ym)) - pay[d.k];
+      if (nb < 0) over += -nb; // abono de más: va a la Fiducuenta
+      bal[d.k] = nb < 1 ? 0 : nb;
+      if (rec.bal[ym]?.[d.k] != null) bal[d.k] = rec.bal[ym][d.k];
+      const use = Math.min(bal[d.k], budget); bal[d.k] -= use; budget -= use; cover += use;
+      if (bal[d.k] < 1) bal[d.k] = 0;
+    }
+    const tot = DEBTS.reduce((s, d) => s + bal[d.k], 0);
+    mutuo += own * 1.5;
+    const prevFidu = fidu;
+    fidu = fidu * (1 + rf) + budget + over;
+    if (m === 2) ces += 6849000 * 1.025 * g;
+    if (m === 3) { const b = K.BONO * g; renA = Math.min(K.RENTA, 0.5 * b); fv += 0.5 * b - renA; fidu += 0.2 * b; sva.push({ a: K.SVA_BONO * g, free: `${y + 3}-03` }); }
+    if (m === 9) { if (renA < K.RENTA) fidu -= K.RENTA - renA; renA = 0; }
+    if (m === 6 || m === 12) { const pr = K.PRIMA * g; fv += 0.5 * pr; mutuo += 0.2 * pr; }
+    const planInvest = tot < 1 && prevFidu >= T ? Math.round(budget * share) : 0;
+    const realInvest = status === "past" ? (invested[ym] || 0) : Math.max(planInvest, invested[ym] || 0);
+    fidu -= realInvest;
+    if (rec.bal[ym]?.fidu != null) fidu = rec.bal[ym].fidu;
+    if (rec.bal[ym]?.mutuo != null) mutuo = rec.bal[ym].mutuo;
+    rows.push({
+      ym, lab: ym, y, m, src: "proy", status, blocks: [], checked: 0, total: 0, recorded: false, plan: null,
+      bal: { ...bal }, tot, fidu, mutuo, feb: 0, ces, fv: fv + fvd, sva: sva.reduce((s, x) => s + x.a, 0), svaFree: sva.filter(x => ym >= x.free).reduce((s, x) => s + x.a, 0),
+      ti: 0.3 * N, tiDelta: 0, T, half, N, fidm: mf, mutOwn: own, planInvest, invest: realInvest, pay, freed: 0, cover,
+    });
+  }
+  return { ...summarize(rows, plan, today), rec };
+}
+
+function summarize(rows, plan, today) {
+  const first = pred => rows.find(pred)?.ym || null;
+  const planFree = plan.months.find(m => m.tot === 0)?.id || null;
+  const debtFree = first(r => r.tot < 1);
+  const fundReady = first(r => r.tot < 1 && r.fidu >= r.T && r.ym >= "2028-03");
+  const investStart = first(r => r.invest > 0);
+  const nowRow = rows.find(r => r.ym === today) || (today < rows[0].ym ? rows[0] : rows.at(-1));
+  const phase = nowRow.tot >= 1 ? 1 : today < (investStart || "9999") ? 2 : 3;
+  return {
+    rows, today, now: nowRow, phase, debtFree, planFree, fundReady, investStart,
+    shift: debtFree && planFree ? ymDiff(planFree, debtFree) : 0, // + = más tarde que el plan
+    byYM: Object.fromEntries(rows.map(r => [r.ym, r])),
+  };
+}
+
+/** Aportes mensuales a la inversión desde un mes de inicio (para la proyección del portafolio). */
+export function investSchedule(L, fromYM, months) {
+  const out = [];
+  for (let i = 0; i < months; i++) out.push(L.byYM[ymAdd(fromYM, i)]?.invest || 0);
+  return out;
+}

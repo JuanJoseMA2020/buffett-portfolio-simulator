@@ -120,25 +120,34 @@ export function brokerCards(R, interactive) {
 export const nextDatesText = n => nextPurchases(n).map(d => fmtDate(d)).join(" · ");
 export { planMonths, planWithdrawals };
 
-// ------------------------------------------------------------------ tu camino (piezas que usan varias secciones)
+// ------------------------------------------------------------------ tu plan (piezas que usan varias secciones)
 export const fmtD = iso => new Date(`${iso}T00:00:00`).toLocaleDateString("es-CO", { day: "numeric", month: "short", year: "numeric" });
-const ymDate = ym => new Date(`${ym}-15T00:00:00`);
+export const ymLabel = ym => (ym ? fmtMonth(new Date(`${ym}-15T00:00:00`)) : "—");
+export const COP = v => money(v, "COP");
+/** Millones abreviados: 45,9 M. */
+export const mm = v => `${(v / 1e6).toLocaleString("es-CO", { maximumFractionDigits: 1 })} M`;
 
-/** Botón para marcar o desmarcar un hito. Lo atiende app.js, que actualiza todas las secciones. */
-export const stepButton = s => s.doneOn
-  ? `<button type="button" class="btn sm ghost" data-step="${esc(s.iso)}" data-on="0">${icon("check")} Hecho el ${esc(fmtD(s.doneOn))} · deshacer</button>`
-  : `<button type="button" class="btn sm ${s.status === "late" || s.due ? "primary" : ""}" data-step="${esc(s.iso)}" data-on="1">Ya lo hice</button>`;
+/** Ítems del mes que faltan por tachar, con su casilla (la atiende app.js y recalcula todo). */
+export function pendingItems(row, n = 4) {
+  if (!row?.blocks?.length) return "";
+  const list = row.blocks.flatMap(b => b.items.filter(it => !it.done && !it.x && it.real > 0).map(it => ({ b, it }))).slice(0, n);
+  if (!list.length) return `<p class="muted">${icon("check")} Todo lo de ${esc(row.lab.toLowerCase())} está tachado.</p>`;
+  return `<div class="checks">${list.map(({ b, it }) => checkRow(it, b)).join("")}</div>`;
+}
+export const checkRow = (it, b) => `<label class="ck${it.ti ? " me" : ""}${it.x ? " info" : ""}"><input type="checkbox" data-check="${esc(it.key)}" ${it.done ? "checked" : ""}>
+  <span class="lb">${esc(it.l.replace(/\s*\([^()]*\)\s*$/, ""))}${b ? `<small>${esc(b.f)} · ${esc(b.tit === "Nómina" ? "quincena" : b.tit)}</small>` : ""}</span>
+  <span class="am num">${it.delta ? `<s>${COP(it.a)}</s> ` : ""}${COP(it.real)}</span></label>`;
 
-/** Aviso para cuando aún no toca comprar: en qué fase vas y qué haces este mes. Vacío si ya estás invirtiendo. */
+/** Aviso para cuando aún no toca invertir: fase, cuándo empiezas, con cuánto, y lo que toca este mes. */
 export function notYet(where) {
   const J = journey();
   if (!J.has || J.investing) return "";
-  const n = J.next;
-  return `<article class="card gate"><div class="card-h"><div><h2>Todavía no toca ${where}</h2><p>Fase ${J.phase.n} de 3 · ${esc(J.phase.label)}. Tu primera compra: <b>${esc(fmtMonth(ymDate(J.start)))}</b>${J.monthsToStart ? ` (faltan ${J.monthsToStart} ${J.monthsToStart === 1 ? "mes" : "meses"})` : ""}.</p></div></div>
-    ${n ? `<div class="nextstep"><span class="kpi-l">Lo que toca ahora</span><b>${esc(n.title)}</b> <span class="badge ${n.status === "late" ? "warn" : "info"}">${n.status === "late" ? "atrasado · " : ""}${esc(fmtD(n.iso))}</span><small>${esc(n.detail)}</small></div>
-    <div class="actions">${stepButton(n)}<a class="btn sm ghost" href="#preparacion">Ver mi plan de deudas</a></div>` : ""}
-    <p class="note">Abajo puedes ver cómo será, como simulación.</p></article>`;
+  const L = J.L, first = L.investStart ? L.byYM[L.investStart] : null;
+  return `<article class="card gate"><div class="card-h"><div><span class="eyebrow">Fase ${J.phase.n} de 3 · ${esc(J.phase.label)}</span><h2>Todavía no toca ${where}</h2>
+      <p>Empiezas en <b>${esc(ymLabel(L.investStart))}</b>${first ? ` con ≈ <b class="num">${COP(first.planInvest || first.invest)}</b> al mes` : ""}: lo que sobre de tu 20 % cuando ya no debas nada y el fondo de emergencias esté completo.</p></div></div>
+    <h3>Lo que toca este mes</h3>${pendingItems(L.now, 3)}
+    <div class="actions"><a class="btn sm" href="#mes">Ver el mes completo</a></div></article>`;
 }
 
 // Versión visible de la app: sirve para saber si el teléfono ya tiene la última.
-export const APP_VERSION = "2026.12.20b";
+export const APP_VERSION = "2026.12.20";

@@ -4,7 +4,7 @@ import { esc } from "./format.js";
 
 const charts = new Map();
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
-export const palette = () => ({ s1: css("--series-1"), s2: css("--series-2"), s3: css("--series-3"), text: css("--text-2"), grid: css("--grid"), surface: css("--surface"), band: css("--band") });
+export const palette = () => ({ s1: css("--series-1"), s2: css("--series-2"), s3: css("--series-3"), text: css("--text-2"), ref: css("--text-3"), grid: css("--grid"), surface: css("--surface"), band: css("--band") });
 
 /**
  * Gráfico de líneas. datasets: [{label, data, color: "s1"|"s2"|"s3", dash?, fillTo?: índice, hidden?}]
