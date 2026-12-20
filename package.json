@@ -1,0 +1,10 @@
+{
+  "name": "compuesto",
+  "private": true,
+  "description": "Compuesto: plan de inversión de largo plazo en el portafolio de Berkshire Hathaway (sitio estático).",
+  "type": "module",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  },
+  "engines": { "node": ">=20" }
+}

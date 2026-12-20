@@ -1,27 +1,30 @@
-# Simulador de portafolio Buffett
+# Compuesto · Inversión de largo plazo
 
-Sitio estático (GitHub Pages) que simula un plan de **ahorro constante (% del ingreso)** invertido en las acciones que tiene **Berkshire Hathaway** según su último formulario **13F** ante la SEC. El horizonte por defecto es de 8 años y todos los parámetros se pueden cambiar.
+Aplicación web para invertir a largo plazo en el portafolio de Berkshire Hathaway desde Colombia, con costos e impuestos reales. Sitio estático en GitHub Pages; los datos de mercado se actualizan solos cada día hábil.
 
-## Qué hace
-Una plataforma personal y simple para tener un frente de inversión con las acciones de Warren Buffett:
-- **Inicio:** cuánto podrías tener (ya con comisiones, giros e impuestos), escenarios bueno, normal y malo, próxima fecha de compra, costos y comparación con comprar solo BRK-B.
-- **Comprar:** cuánto transferir y qué acciones comprar (monto y fracciones). Tiene en cuenta lo que ya tienes. Con un botón lo registras.
-- **Bitácora:** diario de decisiones. Cada compra guarda tu estado de ánimo y tu razón. La página te muestra cómo te fue según cómo te sentías, y suma logros y los movimientos de Buffett.
-- **¿Voy bien?:** plan contra realidad, racha de compras a tiempo, compras saltadas y alertas.
-- **Laboratorio:** crisis, pausas por miedo y ahorro extra, con lo que costaría entrar en pánico.
-- **Metas:** cuánto ahorrar para llegar a una meta, o en cuánto tiempo llegas con el plan actual.
-- **Ingreso pasivo:** dividendos y regla del 4 % frente a tus gastos.
-- **Mi cartera:** tus acciones, ganancia y peso real comparado con el plan, historial de compras y respaldo descargable.
-- **Buffett:** su portafolio actual y qué compró o vendió el último trimestre.
-- **Mi plan:** ingreso, % de ahorro, años, estrategia y frecuencia. Ajustes avanzados opcionales.
-- **Mi plan → ¿Con qué app vas a comprar?:** compara Trii, XTB, Hapi e Interactive Brokers con tu aporte mensual y muestra las tres mejores con un **puntaje de afinidad** (0–100). El puntaje mezcla el costo real para tu monto, la solidez/regulación y la facilidad desde Colombia; entre más dinero, más pesa la solidez. Las tarifas están en `BROKERS` de `js/sim.js` (revisadas dic-2026; las marcadas `est` son estimadas). También hay «Otra app» con costos a mano.
-- **Retiros parciales:** fechas y montos limpios dentro del horizonte; calcula venta bruta, impuesto a apartar (costo promedio), cambio y cobro de la app, y los muestra en la línea de tiempo de Inicio. Afectan la proyección y los escenarios.
-- **Aporte:** monto fijo al mes (por defecto 120.000 COP, solo BRK-B, cada mes) o un % del ingreso.
-- **Guía:** qué app usar según tu monto, cómo empezar, costos e impuestos en Colombia, explicados en simple.
+## Funciones
+- **Resumen:** valor del portafolio, proyección con rango probable (Monte Carlo), próxima compra con su costo y avisos (nuevo 13F, compra pendiente, concentración, datos desactualizados).
+- **Operar → Comprar:** desglose en cascada de cada compra (cambio de moneda, depósito, comisión), punto de equilibrio, costo de entrar y salir, órdenes sugeridas y registro con los valores reales.
+- **Operar → Retirar:** cuánto vender para recibir un monto limpio, con lotes FIFO, ganancia ocasional (≥ 2 años) vs. renta ordinaria (< 2 años) y costos de salida.
+- **Portafolio:** TIR (anualizada solo con ≥ 1 año), ganancia separada en efecto acciones y efecto dólar, comparación contra el S&P 500 con los mismos flujos, caída máxima, desvío de pesos, movimientos, resumen para la declaración y respaldo JSON/CSV.
+- **Plan:** aporte fijo o % del ingreso, estrategia, selector de app con puntaje de afinidad, frecuencia, meta, retiros planeados y proyección año a año con todos los costos.
+- **Deudas y punto de partida:** plan en 4 pasos (fondo inicial, deudas caras por avalancha o bola de nieve, fondo completo, invertir), conversión de tasas (E.A., M.V., N.A.M.V.) y fecha de inicio.
+- **Pruebas de estrés, Portafolio Berkshire, Bitácora y Guía.**
 
-Incluye un resumen para la declaración de renta (patrimonio al 31 de diciembre y costo fiscal en pesos) y se puede instalar como app (PWA, funciona sin conexión).
+## Arquitectura
+- `index.html` + `css/app.css` (sistema de diseño, temas claro y oscuro).
+- `js/app.js`: arranque y enrutador por hash. `js/views/*`: una vista por sección.
+- `js/core/model.js`: estado y cálculos derivados. `js/sim.js`: motor de simulación.
+- `js/lib/finance.js`: funciones puras (XIRR, lotes FIFO, valoración, retiros, plan de deudas). `store.js`: almacenamiento local validado.
+- Pruebas: `npm test` (node:test, sin dependencias). El workflow no publica si fallan.
 
-Los datos personales se guardan solo en el navegador (localStorage). Al cambiar archivos de la app, sube la versión de `CACHE` en `sw.js`.
+## Seguridad y privacidad
+- Sin cuentas, sin servidores propios, sin rastreadores ni CDN: todo el código se sirve desde el mismo origen.
+- Política de seguridad de contenido estricta (`default-src 'none'`, sin scripts ni estilos en línea), `referrer: no-referrer`.
+- Los datos del usuario (plan, movimientos, deudas, notas) viven solo en `localStorage` de su navegador; todo lo importado se valida contra un esquema.
+- Nunca pide credenciales de bróker ni de banco. No hay datos personales en el código.
+- Acciones de GitHub fijadas por SHA y actualizadas con Dependabot; secretos solo como GitHub Secrets.
+- CSV exportado protegido contra inyección de fórmulas.
 
 ## Datos (APIs públicas)
 El workflow `.github/workflows/update-and-deploy.yml` corre cada día hábil a las 22:23 UTC y ejecuta `scripts/update_data.py`:
@@ -45,6 +48,7 @@ El 13F excluye las empresas privadas de Berkshire, sus posiciones fuera de EE. U
 
 ## Local
 ```bash
+npm test                        # pruebas del motor financiero
 python scripts/update_data.py   # requiere acceso a internet
-python -m http.server
+python -m http.server           # abrir http://localhost:8000
 ```
