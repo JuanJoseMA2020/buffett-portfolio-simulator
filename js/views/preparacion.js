@@ -17,7 +17,9 @@ const nextYM = () => ymOf(monthAt(1));
 
 export function mount(el) {
   D = store.debts();
-  el.innerHTML = `<p class="lead">Invertir en acciones solo tiene sentido cuando ya no pagas intereses altos y tienes un colchón para emergencias. Aquí calculas tu fecha real de inicio. <b>Lo que escribas se guarda solo en este equipo</b>; no se envía a ningún servidor.</p>
+  el.innerHTML = `<div id="pp-mine" class="grid"></div>
+    <details class="card adv" id="pp-sim" ${store.myplan() ? "" : "open"}><summary>Simular otro escenario (opcional)</summary><div class="grid">
+    <p class="lead">Úsalo solo si tu situación cambia y quieres probar otra ruta. Lo que escribas se guarda solo en este equipo.</p>
     <div class="kpis" id="pp-kpis"></div>
     <article class="card"><div class="card-h"><div><h2>Antes de invertir</h2><p>Seis condiciones de una inversión sana.</p></div></div><div id="pp-checks"></div></article>
     <div class="grid g2">
@@ -41,7 +43,7 @@ export function mount(el) {
     </div>
     <article class="card"><div class="card-h"><div><h2>Tu ruta</h2><p id="pp-sub"></p></div></div><div id="pp-res"></div></article>
     <article class="card"><div class="card-h"><div><h2>Deuda y fondo mes a mes</h2></div><button type="button" class="btn sm ghost" id="pp-tbl">Ver tabla</button></div>
-      <div class="chart"><canvas id="ch-debt" aria-label="Saldo total de deudas y fondo de emergencia por mes"></canvas></div><div class="chart-tbl" id="pp-tbl-v" hidden></div></article>`;
+      <div class="chart"><canvas id="ch-debt" aria-label="Saldo total de deudas y fondo de emergencia por mes"></canvas></div><div class="chart-tbl" id="pp-tbl-v" hidden></div></article></div></details>`;
 
   const form = $("#pp-form", el);
   for (const k of ["budget", "expenses", "savings", "fundMonths", "threshold"]) form.elements[k].value = D[k] || "";
@@ -99,7 +101,65 @@ function renderLists() {
       <button type="button" class="del" data-del-x="${esc(x.id)}" aria-label="Quitar ingreso extra">${icon("x")}</button></div>`).join(""));
 }
 
-export function render() { renderResult(); }
+export function render() { renderMine(); renderResult(); }
+
+// ------------------------------------------------------------------ tu plan (desde tu enlace personal)
+let mineTable = false;
+const ymDate = ym => new Date(`${ym}-15T00:00:00`);
+const monthsBetween = (a, b) => (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth();
+
+function renderMine() {
+  const P = store.myplan(), box = $("#pp-mine");
+  if (!P) {
+    setHTML(box, `<article class="card"><div class="empty">${icon("lock")}<p><b>Tu plan aún no está en este dispositivo</b>Ábrelo con tu enlace personal: se carga solo y no tienes que llenar nada. Tus datos no se publican en la página.</p></div></article>`);
+    return;
+  }
+  const today = new Date(), nowYM = ymOf(today), S = P.series;
+  const cur = [...S].reverse().find(r => r[0] <= nowYM) || S[0];
+  const start = ymDate(P.start), freeRow = S.find(r => r[1] === 0), fundRow = S.find(r => r[2] >= P.fund3);
+  const paid = Math.max(0, P.debtStart - cur[1]), prog = P.debtStart ? paid / P.debtStart : 0;
+  const toStart = monthsBetween(today, start);
+  const stepState = d => (d <= today.toISOString().slice(0, 10) ? "done" : "");
+  const nextIdx = P.steps.findIndex(x => x[0] > today.toISOString().slice(0, 10));
+  const fmtD = iso => new Date(`${iso}T00:00:00`).toLocaleDateString("es-CO", { day: "numeric", month: "short", year: "numeric" });
+
+  setHTML(box, `
+    <div class="kpis">
+      <div class="kpi hero"><span class="kpi-l">Empiezas a invertir</span><span class="kpi-v">${esc(fmtMonth(start))}</span><span class="kpi-s">${toStart > 0 ? `faltan ${durationText(toStart)} · ` : ""}${C(P.monthly)} al mes, de tu 30 % «para ti»</span></div>
+      <div class="kpi"><span class="kpi-l">Deuda según tu plan (${esc(fmtMonth(ymDate(cur[0])))})</span><span class="kpi-v num">${C(cur[1])}</span><span class="kpi-s">pagado ${pct(prog)} de ${C(P.debtStart)}</span></div>
+      <div class="kpi"><span class="kpi-l">Sin deudas</span><span class="kpi-v">${freeRow ? esc(fmtMonth(ymDate(freeRow[0]))) : "—"}</span><span class="kpi-s">intereses del plan ≈ ${C(P.interest)}</span></div>
+    </div>
+    <article class="card"><div class="card-h"><div><h2>Por qué ${esc(fmtMonth(start))} y no antes</h2></div></div>
+      <ol class="steps">
+        <li class="step ${cur[1] === 0 ? "done" : "now"}"><span class="n">1</span><div><b>Primero las deudas</b><small>Pagarlas «rinde» su tasa, garantizado: la tarjeta ≈ 28 % y el Crédito 2 16,2 % al año. Las acciones rinden quizá ~11 % al año en pesos, sin garantía (estimado).</small></div></li>
+        <li class="step ${fundRow && fundRow[0] <= nowYM ? "done" : cur[1] === 0 ? "now" : ""}"><span class="n">2</span><div><b>Luego el fondo de emergencias</b><small>3 meses de tu 50 % (≈ ${C(P.fund3)}) en la Fiducuenta. Tu plan lo completa en ${fundRow ? esc(fmtMonth(ymDate(fundRow[0]))) : "—"} con la prima.</small></div></li>
+        <li class="step ${P.start <= nowYM ? "done now" : ""}"><span class="n">3</span><div><b>Después, invertir ${C(P.monthly)} al mes</b><small>Sale de tu 30 % «para ti» (≈ ${C(P.paraTi)} al mes en 2028, o sea ${pct(P.monthly / (P.paraTi || 1), 1)}). Nunca del 20 % de ahorro ni del fondo de vivienda.</small></div></li>
+      </ol>
+      <div class="meter pos" aria-label="Deuda pagada"><i data-w="${(prog * 100).toFixed(1)}"></i></div>
+    </article>
+    <article class="card"><div class="card-h"><div><h2>Tus hitos</h2><p>Del plan del ${P.asOf ? esc(fmtD(P.asOf)) : "—"}.</p></div></div>
+      <ol class="steps">${P.steps.map((x, i) => `<li class="step ${stepState(x[0])} ${i === nextIdx ? "now" : ""}"><span class="n">${i + 1}</span><div><b>${esc(x[1])}</b> <span class="badge ${i === nextIdx ? "info" : ""}">${esc(fmtD(x[0]))}</span><small>${esc(x[2])}</small></div></li>`).join("")}</ol>
+    </article>
+    <article class="card"><div class="card-h"><div><h2>Deuda y ahorro mes a mes</h2><p>Saldos al cierre de cada mes según tu plan.</p></div><button type="button" class="btn sm ghost" id="pp-mine-tbl">${mineTable ? "Ver gráfico" : "Ver tabla"}</button></div>
+      <div class="chart"><canvas id="ch-mine" aria-label="Deuda total, fondo de emergencias y fondo de vivienda por mes"></canvas></div><div class="chart-tbl" id="pp-mine-tv" hidden></div>
+      <p class="note">El fondo de vivienda es para el apartamento: <b>no va a acciones</b>, porque lo necesitas en 2 a 3 años.</p></article>
+    <article class="card"><div class="card-h"><div><h2>Tus deudas</h2></div></div>
+      <div class="tbl-wrap"><table class="tbl"><thead><tr><th scope="col">Deuda</th><th scope="col" class="r">Saldo inicial</th><th scope="col">Tasa</th><th scope="col" class="r">Al año (E.A.)</th><th scope="col" class="r">Pagada</th></tr></thead>
+      <tbody>${P.debts.map(d => `<tr><td>${esc(d[0])}</td><td class="r num">${C(d[4])}</td><td>${esc(d[1])}</td><td class="r num">${pct(d[2], 1)}</td><td class="r">${d[3] ? `${d[3] <= today.toISOString().slice(0, 10) ? `<span class="badge pos">${icon("check")} ${esc(fmtD(d[3]))}</span>` : esc(fmtD(d[3]))}` : "—"}</td></tr>`).join("")}</tbody></table></div></article>
+    ${P.risks.length ? `<article class="card"><div class="card-h"><div><h2>Qué puede mover la fecha</h2></div></div><ul class="plain">${P.risks.map(r => `<li>${icon("alert")} ${esc(r)}</li>`).join("")}</ul>
+      <p class="note">Si cambia tu plan, pídeme un enlace nuevo y ábrelo: reemplaza este.</p>
+      <div class="actions"><button type="button" class="btn sm danger" id="pp-mine-del">Quitar mi plan de este dispositivo</button></div></article>` : ""}`);
+
+  const labels = S.map(r => fmtMonth(ymDate(r[0])));
+  const cols = [{ label: "Deuda total", data: S.map(r => r[1]), color: "s2" }, { label: "Fondo de emergencias", data: S.map(r => r[2]), color: "s1" }, { label: "Fondo de vivienda", data: S.map(r => r[3]), color: "s3", dash: true }];
+  $("#pp-mine-tv").hidden = !mineTable; $("#ch-mine").parentElement.hidden = mineTable;
+  if (mineTable) setHTML("#pp-mine-tv", chartTable(labels, cols, C));
+  else lineChart("ch-mine", labels, cols, C, v => shortMoney(v));
+
+  $("#pp-mine-tbl").onclick = () => { mineTable = !mineTable; renderMine(); };
+  const del = $("#pp-mine-del");
+  if (del) del.onclick = () => { if (confirm("¿Quitar tu plan de este dispositivo? Podrás cargarlo otra vez con tu enlace.")) { localStorage.removeItem("cp.myplan.v1"); renderMine(); } };
+}
 
 function compute() {
   const debts = D.debts.filter(d => d.balance > 0).map(d => ({ id: d.id, name: d.name || "Deuda", balance: d.balance, rate: toEA(d.rate / 100, d.unit), minPay: d.minPay }));

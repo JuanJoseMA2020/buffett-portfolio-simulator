@@ -1,5 +1,5 @@
 // Almacenamiento local con validación de esquema. Nada sale del dispositivo: no hay servidor ni cuentas.
-const KEYS = { plan: "cp.plan.v1", tx: "cp.tx.v1", log: "cp.log.v1", debts: "cp.debts.v1", prefs: "cp.prefs.v1", seen: "cp.seen.v1" };
+const KEYS = { plan: "cp.plan.v1", tx: "cp.tx.v1", log: "cp.log.v1", debts: "cp.debts.v1", prefs: "cp.prefs.v1", seen: "cp.seen.v1", myplan: "cp.myplan.v1" };
 const LEGACY = { plan: "fb.plan.v3", tx: "fb.tx.v1", log: "fb.log.v1", seen: "fb.seen.v1" };
 const MAX_ITEMS = 5000;
 
@@ -34,6 +34,26 @@ export function sanitizeDebts(d) {
     checks: { risk: !!o.checks?.risk, account: !!o.checks?.account, policy: !!o.checks?.policy },
   };
 }
+/**
+ * Plan personal de salida de deudas (llega por un enlace privado con los datos en el fragmento #, que nunca
+ * se envía al servidor). Se valida campo por campo y se guarda solo en este dispositivo.
+ */
+export function sanitizeMyPlan(o) {
+  if (!o || typeof o !== "object" || o.v !== 1) return null;
+  const num = v => (Number.isFinite(+v) ? Math.max(0, +v) : 0);
+  const series = (Array.isArray(o.series) ? o.series : []).slice(0, 120)
+    .filter(r => Array.isArray(r) && isMonth(r[0])).map(r => [r[0], num(r[1]), num(r[2]), num(r[3])]);
+  if (series.length < 2 || !isMonth(o.start)) return null;
+  return {
+    v: 1, asOf: isDate(o.asOf) ? o.asOf : "", start: o.start, review: isMonth(o.review) ? o.review : "",
+    monthly: num(o.monthly), paraTi: num(o.paraTi), fund3: num(o.fund3), fund6: num(o.fund6), interest: num(o.interest), debtStart: num(o.debtStart),
+    series,
+    debts: (Array.isArray(o.debts) ? o.debts : []).slice(0, 12).filter(Array.isArray).map(d => [str(d[0], 40), str(d[1], 30), Math.min(5, num(d[2])), isDate(d[3]) ? d[3] : "", num(d[4])]),
+    steps: (Array.isArray(o.steps) ? o.steps : []).slice(0, 20).filter(x => Array.isArray(x) && isDate(x[0])).map(x => [x[0], str(x[1], 80), str(x[2], 240)]),
+    risks: (Array.isArray(o.risks) ? o.risks : []).slice(0, 8).map(x => str(x, 240)),
+  };
+}
+
 export const uid = () => (crypto?.randomUUID?.() || `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`).replace(/-/g, "").slice(0, 20);
 
 /** Migra los datos de la versión anterior de la app (una sola vez, sin borrar los originales). */
@@ -55,10 +75,12 @@ export const store = {
   saveDebts: d => write(KEYS.debts, sanitizeDebts(d)),
   prefs: () => ({ theme: "auto", privacy: false, dismissed: [], ...(read(KEYS.prefs) || {}) }),
   savePrefs: p => write(KEYS.prefs, p),
+  myplan: () => sanitizeMyPlan(read(KEYS.myplan)),
+  saveMyPlan: p => write(KEYS.myplan, sanitizeMyPlan(p)),
   seen: () => read(KEYS.seen) || {},
   saveSeen: s => write(KEYS.seen, s),
   /** Respaldo completo en JSON. */
-  exportAll: () => ({ app: "compuesto", version: 1, exported_at: new Date().toISOString(), plan: read(KEYS.plan), tx: read(KEYS.tx) || [], log: read(KEYS.log) || [], debts: read(KEYS.debts) }),
+  exportAll: () => ({ app: "compuesto", version: 1, exported_at: new Date().toISOString(), plan: read(KEYS.plan), tx: read(KEYS.tx) || [], log: read(KEYS.log) || [], debts: read(KEYS.debts), myplan: read(KEYS.myplan) }),
   /** Importa un respaldo validando cada registro; descarta lo que no cumpla el esquema. */
   importAll(obj) {
     if (!obj || typeof obj !== "object") throw new Error("Archivo no válido");
@@ -67,6 +89,7 @@ export const store = {
     write(KEYS.tx, tx); write(KEYS.log, log);
     if (obj.plan && typeof obj.plan === "object") write(KEYS.plan, obj.plan);
     if (obj.debts) write(KEYS.debts, sanitizeDebts(obj.debts));
+    if (obj.myplan && sanitizeMyPlan(obj.myplan)) write(KEYS.myplan, sanitizeMyPlan(obj.myplan));
     return { tx: tx.length, log: log.length };
   },
   /** Borra todos los datos de esta app en este dispositivo (incluida la versión anterior). */

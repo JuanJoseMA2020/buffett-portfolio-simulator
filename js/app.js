@@ -1,7 +1,7 @@
 // Compuesto · arranque, enrutador por hash, tema y modo privado.
 import { state, sanitizePlan, invalidate } from "./core/model.js";
-import { store, migrate } from "./lib/store.js";
-import { $, $$ } from "./lib/dom.js";
+import { store, migrate, sanitizeMyPlan } from "./lib/store.js";
+import { $, $$, toast } from "./lib/dom.js";
 import { destroyAll } from "./lib/charts.js";
 import { esc } from "./lib/format.js";
 import * as resumen from "./views/resumen.js";
@@ -86,6 +86,28 @@ function startLivePolling() {
   document.addEventListener("visibilitychange", async () => { if (!document.hidden && (await loadQuotes()) && LIVE_VIEWS.has(current)) { invalidate(); route(); } });
 }
 
+// ---------------------------------------------------------------- plan personal por enlace privado
+// El enlace trae el plan en el fragmento (#preparacion?plan=...). El fragmento nunca viaja al servidor;
+// se valida, se guarda en este dispositivo y se borra de la barra de direcciones y del historial.
+function importPlanFromLink() {
+  const m = location.hash.match(/[?&]plan=([A-Za-z0-9_-]{20,20000})/);
+  if (!m) return;
+  history.replaceState(null, "", `${location.pathname}#preparacion`);
+  try {
+    const b64 = m[1].replace(/-/g, "+").replace(/_/g, "/");
+    const bytes = Uint8Array.from(atob(b64 + "===".slice((b64.length + 3) % 4)), c => c.charCodeAt(0));
+    const mp = sanitizeMyPlan(JSON.parse(new TextDecoder().decode(bytes)));
+    if (!mp) throw new Error("Plan no válido");
+    store.saveMyPlan(mp);
+    state.plan = sanitizePlan({ ...(store.plan() || {}), startMonth: mp.start, monthly: mp.monthly || 120000, contribMode: "fixed", payday: 15 });
+    store.savePlan(state.plan);
+    setTimeout(() => toast("Tu plan quedó guardado solo en este dispositivo"), 400);
+  } catch (err) {
+    console.error(err);
+    setTimeout(() => toast("El enlace del plan no es válido"), 400);
+  }
+}
+
 async function boot() {
   migrate();
   applyPrefs();
@@ -106,6 +128,7 @@ async function boot() {
   await loadQuotes();
   state.plan = sanitizePlan(store.plan() || {});
   store.savePlan(state.plan);
+  importPlanFromLink();
   invalidate();
   dataStatus();
   window.addEventListener("hashchange", route);
