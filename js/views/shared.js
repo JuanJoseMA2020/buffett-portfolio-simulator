@@ -10,8 +10,9 @@ export const cur = () => state.plan.currency;
 /** Barra de estado de precios: en vivo (intradía) o cierre diario, y variación del día de lo que tienes. */
 export function liveBar(rows = []) {
   const st = priceStatus(), dc = dayChange(rows), fx = state.plan.currency === "USD" ? 1 : (state.plan.fx0 || state.data.fx?.rates?.[state.plan.currency] || 1);
-  const t = st.at.toLocaleString("es-CO", st.live ? { hour: "numeric", minute: "2-digit" } : { day: "numeric", month: "short" });
-  return `<div class="livebar" role="status"><span class="live ${st.fresh ? "on" : ""}"><i aria-hidden="true"></i>${st.live ? (st.fresh ? "En vivo" : "Último precio") : "Cierre"} · ${esc(st.live ? `hoy ${t}` : t)}</span>
+  const today = st.at.toDateString() === new Date().toDateString();
+  const t = st.live ? (today ? `hoy ${st.at.toLocaleTimeString("es-CO", { hour: "numeric", minute: "2-digit" })}` : st.at.toLocaleString("es-CO", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })) : st.at.toLocaleDateString("es-CO", { day: "numeric", month: "short" });
+  return `<div class="livebar" role="status"><span class="live ${st.fresh ? "on" : ""}"><i aria-hidden="true"></i>${st.live ? (st.fresh ? "En vivo" : "Último precio") : "Cierre"} · ${esc(t)}</span>
     ${dc ? `<span>Hoy: <b class="num ${dc.usd > 0 ? "pos" : dc.usd < 0 ? "neg" : ""}">${dc.usd > 0 ? "+" : dc.usd < 0 ? "−" : ""}${M(Math.abs(dc.usd) * fx)} (${dc.pct > 0 ? "+" : dc.pct < 0 ? "−" : ""}${pct(Math.abs(dc.pct), 2)})</b></span>` : ""}
     <small class="muted">${st.live ? "Precios intradía (IEX) cada ~20 min con la bolsa abierta. Pueden diferir unos centavos de tu app." : "Se actualiza en horario de bolsa de Nueva York."}</small></div>`;
 }

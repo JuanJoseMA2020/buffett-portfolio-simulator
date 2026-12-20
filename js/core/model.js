@@ -98,7 +98,9 @@ export function quoteOf(t) {
 export function priceStatus() {
   const q = state.quotes, d = state.data;
   const live = !!q && new Date(q.updated_at) > new Date(d.updated_at);
-  const at = new Date(live ? q.updated_at : d.updated_at);
+  // Hora de la última operación real (no la de descarga): el fin de semana muestra el viernes.
+  const ts = live ? Object.values(q.quotes).map(x => Date.parse(x.ts)).filter(Number.isFinite) : [];
+  const at = new Date(ts.length ? Math.max(...ts) : live ? q.updated_at : d.updated_at);
   return { live, at, fresh: live && (Date.now() - at) / 6e4 < 45, source: live ? q.source : "cierre diario" };
 }
 export function priceOf(t) {
