@@ -34,6 +34,7 @@ export function render() {
     <ol>
       <li><b>Mando.</b> Tu tablero: cuánto debes, la Fiducuenta, el Mutuo, lo invertido y si vas a tiempo o tarde frente al plan.</li>
       <li><b>Mes a mes.</b> Cada quincena tacha lo que ya hiciste. Si pagaste otro monto, toca la cifra y escribe la real. Si la nómina llegó distinta, corrige la colilla. Si sobra o falta plata, elige a dónde fue. Todo se recalcula solo.</li>
+      <li><b>Ajustes automáticos.</b> Si cambias un valor, el sistema decide solo y te muestra qué hizo: si falta plata, la saca de tu «para ti» de ese mes; si no alcanza, del mes siguiente (con el interés si es una deuda), y así hasta cubrirla. Si guardaste menos para un pago, completa ese pago. Si sobra, se queda contigo y te sugiere abonarla. Tú confirmas o eliges otra opción con un toque.</li>
       <li><b>Saldos del banco.</b> Al cierre del mes, en «Así cierras», puedes escribir el saldo real de cada crédito y de la Fiducuenta. Es lo más exacto.</li>
       <li><b>Deudas.</b> Cuándo muere cada crédito, comparado con el plan. Si te cambian la tasa, regístrala ahí.</li>
       <li><b>Bolsas y tu 20 %.</b> Tu 20 % se reparte: primero Mutuo, luego el fondo de emergencias y lo que sobra se invierte. Ahí eliges qué parte de lo que sobra va a inversión.</li>

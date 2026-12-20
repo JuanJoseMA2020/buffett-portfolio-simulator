@@ -1,6 +1,6 @@
 // Mando: tu centro de operaciones. Todo sale del motor del plan (center) y de tu portafolio real.
 import { center, portfolio } from "../core/model.js";
-import { DEBTS, ymDiff, ymAdd } from "../core/ledger.js";
+import { DEBTS, ymDiff, ymAdd, pendingAdjust } from "../core/ledger.js";
 import { journey, PHASES } from "../core/journey.js";
 import { esc, pct, ymOf, shortMoney } from "../lib/format.js";
 import { setHTML, icon, $ } from "../lib/dom.js";
@@ -51,7 +51,7 @@ export function render() {
   ].join(""));
 
   // este mes
-  const loose = now.blocks?.filter(b => Math.abs(b.rest) >= 1 && !b.assigned).length || 0;
+  const loose = pendingAdjust(now);
   setHTML("#md-month", `<div class="card-h"><div><span class="eyebrow">Este mes</span><h2>${esc(now.lab || ymLabel(now.ym))}</h2></div>
       ${now.total ? `<span class="badge ${now.checked === now.total ? "pos" : "info"}">${now.checked}/${now.total} tachados</span>` : ""}</div>
     ${now.total ? `<div class="meter"><i data-w="${(now.checked / now.total * 100).toFixed(1)}"></i></div>` : ""}
@@ -59,7 +59,7 @@ export function render() {
       <div class="row"><span>Para ti</span><span class="v num">${COP(now.ti)}</span></div>
       ${now.invest ? `<div class="row"><span>Toca invertir<small>lo que sobra de tu 20 %</small></span><span class="v num">${COP(now.invest)}</span></div>` : ""}
     </div>
-    ${loose ? `<p class="note neg">${icon("alert")} Hay plata sin repartir este mes.</p>` : ""}
+    ${loose ? `<p class="note neg">${icon("alert")} Hay ajustes por confirmar este mes.</p>` : ""}
     <h3>Pendiente</h3>${pendingItems(now, 5)}
     <div class="actions"><a class="btn sm primary" href="#mes">Abrir el mes</a>${now.invest ? `<a class="btn sm" href="#operar">Invertir ${COP(now.invest)}</a>` : ""}</div>`);
 
@@ -92,8 +92,8 @@ export function render() {
 
   // avisos
   const al = [];
-  const looseMonths = L.rows.filter(r => r.status !== "future" && r.blocks?.some(b => Math.abs(b.rest) >= 1 && !b.assigned));
-  if (looseMonths.length) al.push(["warn", `Plata sin repartir en ${looseMonths.map(r => r.short).join(", ")}. <a href="#mes">Revisar</a>`]);
+  const looseMonths = L.rows.filter(r => r.status !== "future" && pendingAdjust(r));
+  if (looseMonths.length) al.push(["warn", `Ajustes automáticos por confirmar en ${looseMonths.map(r => r.short).join(", ")}. <a href="#mes">Revisar</a>`]);
   const behind = L.rows.filter(r => r.status === "past" && r.total && r.checked < r.total);
   if (behind.length) al.push(["info", `${behind.length === 1 ? "Un mes pasado" : `${behind.length} meses pasados`} con ítems sin tachar (${behind.map(r => r.short).join(", ")}). Si los hiciste, táchalos; si no, corrige el monto.`]);
   if (L.shift > 0) al.push(["warn", `Sales de deudas ${L.shift} ${L.shift === 1 ? "mes" : "meses"} después que el plan. Un abono extra lo corrige: mira <a href="#deudas">Deudas</a>.`]);

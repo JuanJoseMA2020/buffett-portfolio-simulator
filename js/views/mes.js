@@ -1,7 +1,7 @@
 // Mes a mes: tu plan quincena a quincena. Tachas lo que haces, corriges montos reales, actualizas tu colilla,
 // y registras saldos o abonos extra. Cada cambio recalcula deudas, ahorro e inversión en toda la app.
 import { center, saveRecords } from "../core/model.js";
-import { DEBTS, GROUPS, isNomina, ymAdd } from "../core/ledger.js";
+import { DEBTS, GROUPS, isNomina, ymAdd, usedOf, pendingAdjust } from "../core/ledger.js";
 import { esc, pct, ymOf } from "../lib/format.js";
 import { setHTML, icon, $, $$, toast } from "../lib/dom.js";
 import { COP, ymLabel } from "./shared.js";
@@ -39,6 +39,8 @@ export function mount(el) {
     if (ok) { commitAmt($(`[data-amt="${CSS.escape(ok.dataset.amtOk)}"]`)); return; }
     const reset = e.target.closest("[data-amt-reset]");
     if (reset) { saveRecords(r => { delete r.amt[reset.dataset.amtReset]; }); toast("Volvió al monto del plan"); render(); return; }
+    const cv = e.target.closest("[data-cover]");
+    if (cv) { saveRecords(r => { r.cover[cv.dataset.cover] = cv.dataset.to; }); toast("Listo: el plan se ajustó"); render(); return; }
     const df = e.target.closest("[data-diff]");
     if (df) { saveRecords(r => { r.diff[df.dataset.diff] = df.dataset.to; }); render(); return; }
     const nr = e.target.closest("[data-nom-reset]");
@@ -107,9 +109,9 @@ function planMonth(r, L) {
   const st = { past: ["", "Mes pasado"], now: ["info", "Este mes"], future: ["", "Próximo"] }[r.status];
   const income = r.blocks.reduce((s, b) => s + b.netoReal, 0);
   const by = Object.fromEntries(ORDER.map(g => [g, 0]));
-  for (const b of r.blocks) for (const it of b.items) if (!it.x) by[it.group] += it.real;
+  for (const b of r.blocks) for (const it of b.items) by[it.group] += it.x ? it.fromQ || 0 : it.real;
   for (const b of r.blocks) if (b.rest && b.where === "ti") by.ti += b.rest;
-  const spread = ORDER.reduce((s, g) => s + by[g], 0), loose = r.blocks.filter(b => Math.abs(b.rest) >= 1 && !b.assigned);
+  const spread = ORDER.reduce((s, g) => s + by[g], 0), pend = pendingAdjust(r);
   const p = r.plan;
   return `
   <section class="term-head">
@@ -122,7 +124,7 @@ function planMonth(r, L) {
     ${tile("Fiducuenta", COP(r.fidu), vs(r.fidu, p.fidu))}
     ${tile("Invierte", r.invest ? COP(r.invest) : "—", r.invest ? "lo que sobra del 20 %" : "aún no", r.invest ? "inv" : "")}
   </div>
-  ${loose.length ? `<div class="alert warn" role="status">${icon("alert")}<div><b>Tienes plata sin repartir</b> en ${loose.length === 1 ? "una entrada" : `${loose.length} entradas`}. Elige a dónde fue: así el plan sabe si abonaste más, ahorraste más o te la gastaste.</div></div>` : ""}
+  ${pend ? `<div class="alert warn" role="status">${icon("alert")}<div><b>${pend === 1 ? "Hice un ajuste" : `Hice ${pend} ajustes`} por lo que cambiaste.</b> Ya está aplicado lo sugerido; revísalo abajo y confírmalo o elige otra opción.</div></div>` : ""}
   <article class="card"><div class="card-h"><div><h2>Cada peso del mes</h2><p>Lo que manejas y a dónde va.</p></div></div>
     <div class="rows">
       <div class="row"><span>Manejas este mes<small>nómina y otras entradas${income !== r.blocks.reduce((s, b) => s + b.neto, 0) ? " (con tus datos reales)" : ""}</small></span><span class="v num">${COP(income)}</span></div>
@@ -137,24 +139,67 @@ function planMonth(r, L) {
 }
 
 function block(b, r) {
-  const used = b.items.filter(i => !i.x).reduce((s, i) => s + i.real, 0);
+  const used = usedOf(b);
   const groups = ORDER.map(g => [g, b.items.filter(i => i.group === g)]).filter(([, a]) => a.length);
   const nomEdited = isNomina(b) && b.netoReal !== b.neto;
   return `<article class="card qb k-${KIND(b).toLowerCase().replace(/\s.*/, "")}">
     <div class="qh"><div><span class="tag">${KIND(b)} · ${esc(b.f)}</span><h3>${esc(isNomina(b) ? "Te llega la nómina" : b.tit)}</h3></div>
       <div class="amt"><small>Llega</small><b class="num">${COP(b.netoReal)}</b>${b.netoReal !== b.neto ? `<small><s>${COP(b.neto)}</s> plan</small>` : ""}</div></div>
     ${b.note ? `<p class="muted">${esc(b.note)}</p>` : ""}
-    ${groups.map(([g, its]) => `<div class="grp"><div class="gh">${GROUPS[g]}</div>${its.map(it => itemRow(it)).join("")}</div>`).join("")}
+    ${groups.map(([g, its]) => `<div class="grp"><div class="gh">${GROUPS[g]}</div>${its.map(it => itemRow(it, r)).join("")}</div>`).join("")}
     <div class="qf"><span>Repartido</span><span class="num">${COP(used)} de ${COP(b.netoReal)}</span></div>
-    ${Math.abs(b.rest) >= 1 ? `<div class="diff ${b.assigned ? "" : "open"}"><p><b>${b.rest > 0 ? `Te sobran ${COP(b.rest)}` : `Te faltan ${COP(-b.rest)}`}</b> frente al plan. ${b.rest > 0 ? "¿A dónde fueron?" : "¿De dónde salieron?"}</p>
-      <div class="seg" role="group" aria-label="Destino de la diferencia">${[["ti", "Para ti"], ["deuda", b.rest > 0 ? "Abono a deuda" : "Menos abono"], ["fidu", b.rest > 0 ? "Fiducuenta" : "De la Fiducuenta"]].map(([w, t]) => `<button type="button" data-diff="${esc(b.key)}" data-to="${w}" aria-pressed="${b.where === w && b.assigned}">${t}</button>`).join("")}</div></div>` : ""}
+    ${Math.abs(b.rest) >= 1 ? diffBox(b, r) : ""}
     ${isNomina(b) ? colilla(b, nomEdited) : `<label class="field inline">¿Llegó otro monto?<input type="number" inputmode="numeric" min="0" step="1" data-neto="${esc(b.key)}" data-plan="${b.neto}" value="${b.netoReal !== b.neto ? b.netoReal : ""}" placeholder="${COP(b.neto)}"></label>`}
   </article>`;
 }
-function itemRow(it) {
+const MES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const monLab = ym => MES[+ym.slice(5) - 1];
+const nextLab = ym => monLab(ymAdd(ym, 1));
+function diffBox(b, r) {
+  const sobra = b.rest > 0, A = COP(Math.abs(b.rest));
+  const opts = sobra
+    ? [["ti", "Me la quedé (para ti)"], ["deuda", "La aboné a la deuda"], ["fidu", "A la Fiducuenta"]]
+    : [["ti", `Para ti de ${monLab(r.ym)}`], ["next", `Para ti de ${nextLab(r.ym)}`], ["fidu", "De la Fiducuenta"], ["deuda", "Aboné menos a la deuda"]];
+  const what = {
+    ti: sobra ? `Tu «para ti» de ${monLab(r.ym)} sube ${A}.` : `Sale de tu «para ti» de ${monLab(r.ym)}.`,
+    next: `Se descuenta de tu «para ti» de ${nextLab(r.ym)} (lo verás como «Reponer lo que faltó»).`,
+    deuda: sobra ? `Se abona ${A} a la primera deuda viva: ahorras intereses.` : `Abonas ${A} menos; el plan lo recupera en los meses siguientes.`,
+    fidu: sobra ? `Tu Fiducuenta sube ${A}.` : `Sacas ${A} de la Fiducuenta.`,
+  }[b.where];
+  const tip = sobra && !b.assigned && b.advice !== "ti" ? `<p class="note">Sugerencia: ${b.advice === "deuda" ? "abónala a la deuda: cada peso que abonas ahora te ahorra intereses" : "llévala a la Fiducuenta"}.</p>` : "";
+  return `<div class="diff ${b.assigned ? "" : "open"}"><p><b>${sobra ? `Te sobran ${A}` : `Te faltan ${A}`}</b> frente al plan. ${sobra ? "¿Qué pasó con esa plata?" : "¿De dónde lo cubres?"}</p>
+    <div class="seg" role="group" aria-label="Qué hacer con la diferencia">${opts.map(([w, t]) => `<button type="button" data-diff="${esc(b.key)}" data-to="${w}" aria-pressed="${b.where === w}">${esc(t)}${!b.assigned && b.suggest === w ? " · sugerido" : ""}</button>`).join("")}</div>
+    <p class="diff-now">${b.assigned ? icon("check") + " " : "Aplicado por ahora: "}${esc(what)}</p>${tip}</div>`;
+}
+function gapBox(it, r) {
+  const g = it.gap, d = DEBTS.find(x => x.k === it.debt), S = COP(g.S);
+  const opts = [
+    ["ti", `Para ti de ${monLab(r.ym)}`, g.opts.ti, g.opts.ti ? "" : `tu «para ti» de ${monLab(r.ym)} es ${COP(Math.max(0, g.tiNow))}`],
+    ...(d ? [["next", `Para ti de ${nextLab(r.ym)}`, true, ""]] : []),
+    ["fidu", "De la Fiducuenta", g.opts.fidu, g.opts.fidu ? "" : `la Fiducuenta tiene ${COP(Math.max(0, g.fidu))}`],
+    ...(d ? [["none", "No lo cubro", true, ""]] : []),
+  ];
+  const what = {
+    ti: d ? `Se completa el pago con tu «para ti» de ${monLab(r.ym)}.` : `Se completa con tu «para ti» de ${monLab(r.ym)}.`,
+    next: `En ${nextLab(r.ym)} pagas ~${COP(g.nextA)} más ${d?.al || ""} (incluye un mes de interés) y tu «para ti» de ${nextLab(r.ym)} baja en lo mismo. Si no alcanza, sigue el mes siguiente.`,
+    fidu: `Se completa con ${S} de la Fiducuenta.`,
+    none: `Debes ${S} más ${d?.al || ""}; el plan lo absorbe con los abonos siguientes y puede correr la fecha.`,
+  }[g.choice];
+  return `<div class="diff ${g.chosen ? "" : "open"}"><p><b>A este pago le faltan ${S}</b> porque guardaste menos de lo planeado. ¿De dónde lo cubres?</p>
+    <div class="seg" role="group" aria-label="De dónde cubrir">${opts.map(([w, t, ok, why]) => `<button type="button" data-cover="${esc(it.key)}" data-to="${w}" aria-pressed="${g.choice === w}" ${ok ? "" : `disabled title="${esc(`No alcanza: ${why}`)}"`}>${esc(t)}${!g.chosen && g.suggest === w ? " · sugerido" : ""}</button>`).join("")}</div>
+    <p class="diff-now">${g.chosen ? icon("check") + " " : "Aplicado por ahora: "}${esc(what)}</p>
+    ${opts.some(o => !o[2]) ? `<p class="note">No alcanza: ${esc(opts.filter(o => !o[2]).map(o => o[3]).join("; "))}.</p>` : ""}</div>`;
+}
+function itemRow(it, r) {
+  if (it.cov) return `<div class="ck cov${it.done ? " is-done" : ""}">
+    <label class="ckb"><input type="checkbox" data-check="${esc(it.key)}" ${it.done ? "checked" : ""}><span class="lb">${esc(it.l)}<small>Ajuste automático: sale de tu «para ti»</small></span></label>
+    <span class="am"><span class="num amt-fix">${COP(it.real)}</span></span></div>`;
+  return itemRowBase(it) + (it.gap ? gapBox(it, r) : "");
+}
+function itemRowBase(it) {
   return `<div class="ck${it.ti ? " me" : ""}${it.x ? " info" : ""}${it.done ? " is-done" : ""}">
-    <label class="ckb"><input type="checkbox" data-check="${esc(it.key)}" ${it.done ? "checked" : ""}><span class="lb">${lbl(it.l)}${it.x ? `<small>Sale de plata ya guardada</small>` : ""}</span></label>
-    <span class="am">${it.delta ? `<s class="num">${COP(it.a)}</s>` : ""}<button type="button" class="amt-btn num" data-edit-amt="${esc(it.key)}" data-plan="${it.a}" data-real="${it.real}" title="Pagué otro monto">${COP(it.real)}</button>${it.delta ? `<button type="button" class="x" data-amt-reset="${esc(it.key)}" aria-label="Volver al monto del plan">${icon("x")}</button>` : ""}</span>
+    <label class="ckb"><input type="checkbox" data-check="${esc(it.key)}" ${it.done ? "checked" : ""}><span class="lb">${lbl(it.l)}${it.x ? `<small>Sale de plata ya guardada${it.auto ? ` · guardaste ${COP(Math.abs(it.auto))} ${it.auto < 0 ? "menos" : "más"}` : ""}</small>` : ""}${it.cut ? `<small class="neg">−${COP(it.cut)} para cubrir lo que faltó</small>` : ""}</span></label>
+    <span class="am">${it.delta ? `<s class="num">${COP(it.a)}</s>` : ""}<button type="button" class="amt-btn num" data-edit-amt="${esc(it.key)}" data-plan="${it.a}" data-real="${it.base ?? it.real}" title="Pagué otro monto">${COP(it.real)}</button>${it.base !== it.a ? `<button type="button" class="x" data-amt-reset="${esc(it.key)}" aria-label="Volver al monto del plan">${icon("x")}</button>` : ""}</span>
   </div>`;
 }
 function lbl(s) {

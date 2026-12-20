@@ -560,3 +560,9 @@ body.private .num, body.private .kpi-v, body.private .big, body.private .hz-pin 
   .amt-edit input { width: 96px; }
 }
 .diff .seg { flex-wrap: wrap; }
+.diff .seg button:disabled { opacity: .45; cursor: not-allowed; }
+.diff .diff-now { margin: 8px 0 0; font-size: 13px; color: var(--text-2); }
+.diff .diff-now svg { color: var(--pos); vertical-align: -2px; }
+.diff .note { margin: 6px 0 0; }
+.ck.cov .lb { color: var(--text-2); }
+.amt-fix { display: inline-block; font-size: 13.5px; font-weight: 600; padding: 3px 5px; }
