@@ -24,7 +24,7 @@ export function render() {
   const cols = [["Hoy", now], ["Dic 2028", L.byYM["2028-12"]], ["Dic 2030", L.byYM["2030-12"]]];
   let cum = 0; const invAt = {}; for (const r of L.rows) { cum += r.invest; invAt[r.ym] = cum; }
   const lines = [
-    ["Fiducuenta", "fidu", "Libre por encima del fondo de emergencias"],
+    ["Fiducuenta", "fidu", "Aquí vive tu fondo de emergencias; lo de encima queda libre"],
     ["Mutuo", "mutuo", "Amarrado hasta abr 2029 (falta confirmar si es todo o por aporte)"],
     ["Fondo de vivienda", "fv", "Solo para el apartamento"],
     ["Cesantías", "ces", "Solo vivienda o educación"],

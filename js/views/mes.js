@@ -5,6 +5,7 @@ import { DEBTS, GROUPS, isNomina, ymAdd, usedOf, pendingAdjust } from "../core/l
 import { esc, pct, ymOf } from "../lib/format.js";
 import { setHTML, icon, $, $$, toast } from "../lib/dom.js";
 import { COP, ymLabel } from "./shared.js";
+import { monthDetail, bolsas, phaseTag, ymLong } from "./apto.js";
 
 let cur = null;
 const FIRST = "2026-12", LAST = "2030-12";
@@ -91,6 +92,8 @@ function saveBal() {
 export function render() {
   const L = center(); if (!L) return;
   const today = ymOf(new Date());
+  const want = new URLSearchParams(location.hash.split("?")[1] || "").get("ym");
+  if (want && /^\d{4}-\d{2}$/.test(want) && want >= FIRST && want <= LAST) { cur = want; history.replaceState(null, "", "#mes"); }
   if (!cur) cur = today < FIRST ? FIRST : today > LAST ? LAST : today;
   const chips = $("#m-chips");
   setHTML(chips, months().map(ym => {
@@ -251,22 +254,19 @@ function extrasCard(r) {
 
 // ------------------------------------------------------------------ meses proyectados (2029+)
 function projMonth(r, L) {
-  return `<section class="term-head"><div><span class="eyebrow">Proyección · estimado</span><h2>${esc(ymLabel(r.ym))}</h2></div></section>
-  <p class="muted">Desde 2029 no hay plan quincena a quincena: se proyecta con la ley 50/30/20 sobre tu nómina (+2,5 % al año, supuesto).</p>
+  const k = v => COP(Math.round(v / 1000) * 1000); // proyección: a miles, como el detalle
+  const pa = r.apto.reduce((s, x) => s + x[1], 0);
+  return `<section class="term-head"><div><span class="eyebrow">Proyección · estimado</span><h2>${esc(ymLong(r.ym).replace(/^./, c => c.toUpperCase()))} ${phaseTag(r)}</h2></div></section>
+  <p class="muted">Desde 2029 no hay plan quincena a quincena: se proyecta con la ley 50/30/20 sobre tu nómina (+2,5 % al año, supuesto) y el plan del apto (entrega: ${esc(ymLong(L.apt.entrega))}).</p>
   <div class="tiles">
-    ${tile("Nómina base", COP(r.N), "estimada")}
-    ${tile("Para ti (30 %)", COP(r.ti), "", "me")}
-    ${tile("Ahorro (20 %)", COP(0.2 * r.N), `Mutuo ${COP(r.mutOwn)} · resto ${COP(r.fidm)}`)}
-    ${tile("Invierte", r.invest ? COP(r.invest) : "—", r.invest ? "fondo completo" : `fondo ${pct(r.fidu / (r.T || 1))} de la meta`, r.invest ? "inv" : "")}
+    ${tile("Nómina base", k(r.N), "estimada")}
+    ${tile("Para ti", k(r.ti), "", "me")}
+    ${pa ? tile("Pagas del apto", k(pa), "ver de dónde sale abajo") : tile("Ahorro (20 %)", k(0.2 * r.N), `Mutuo ${k(r.mutOwn)} · resto ${k(Math.max(0, r.fidm))}`)}
+    ${tile("Invierte", r.invest ? k(r.invest) : "—", r.invest ? "fondo completo" : r.paused ? "en pausa por el apto" : `fondo ${pct(r.fidu / (r.T || 1))} de la meta`, r.invest ? "inv" : "")}
   </div>
-  <article class="card"><div class="card-h"><div><h2>Saldos al cierre</h2></div></div><div class="rows">
-    <div class="row"><span>Deuda</span><span class="v num">${r.tot < 1 ? "0" : COP(r.tot)}</span></div>
-    <div class="row"><span>Fiducuenta<small>meta del fondo de emergencias: ${COP(r.T)}</small></span><span class="v num">${COP(r.fidu)}</span></div>
-    <div class="row"><span>Mutuo<small>${r.ym >= "2029-04" ? "ya lo puedes retirar" : "libre desde abr 2029"}</small></span><span class="v num">${COP(r.mutuo)}</span></div>
-    <div class="row"><span>Fondo de vivienda</span><span class="v num">${COP(r.fv)}</span></div>
-    <div class="row"><span>Cesantías</span><span class="v num">${COP(r.ces)}</span></div>
-    <div class="row"><span>Protección SVA<small>libre: ${COP(r.svaFree)}</small></span><span class="v num">${COP(r.sva)}</span></div>
-  </div></article>`;
+  <article class="card"><div class="card-h"><div><h2>El mes, peso a peso</h2><p>Lo que entra, lo que sale y a dónde va.</p></div></div>${monthDetail(r)}
+    <p class="note"><a href="#universo">Ver todos los meses y cómo llegas al apto</a></p></article>
+  <article class="card"><div class="card-h"><div><h2>Saldos al cierre</h2></div></div>${bolsas(r)}</article>`;
 }
 
 const tile = (l, v, s = "", cls = "") => `<div class="tile ${cls}"><span class="tl">${l}</span><span class="tv num">${v}</span>${s ? `<span class="ts">${s}</span>` : ""}</div>`;

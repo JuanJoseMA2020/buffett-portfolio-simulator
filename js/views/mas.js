@@ -3,6 +3,10 @@ import { icon } from "../lib/dom.js";
 import { APP_VERSION } from "./shared.js";
 
 const LINKS = [
+  ["universo", "target", "Universo", "Todo tu dinero mes a mes hasta el apto"],
+  ["vivienda", "home", "Vivienda", "Plan de entrega, ¿te alcanza? y simulador del crédito"],
+  ["primas", "plus", "Primas y bono", "Cada entrada grande y a dónde va"],
+  ["ley2028", "cal", "2028: la ley 50/30/20", "Cómo se reparte tu sueldo sin deudas"],
   ["bolsas", "lock", "Bolsas y tu 20 %", "Dónde está cada peso y cuánto inviertes"],
   ["estres", "pulse", "Pruebas de estrés", "Caídas, pausas y empezar tarde"],
   ["bitacora", "book", "Bitácora", "Notas, compras y logros"],

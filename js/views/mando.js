@@ -7,6 +7,7 @@ import { setHTML, icon, $ } from "../lib/dom.js";
 import { lineChart, chartTable } from "../lib/charts.js";
 import { COP, mm, ymLabel, pendingItems } from "./shared.js";
 import { tile } from "./mes.js";
+import { aptoStatus } from "./apto.js";
 
 let showTable = false, range = "plan";
 
@@ -71,13 +72,17 @@ export function render() {
     ["Primera inversión", L.investStart, "2028-07"],
     ["Mutuo se puede retirar", "2029-04", "2029-04"],
     ["Fondo de emergencias (6 meses)", fund6, null],
+    ["Entregan el apto (tu fecha)", L.apt.entrega, null],
+    ["Te mudas y termina el arriendo", L.rows.find(r => r.ph === "apto")?.ym, null],
     ["Primera parte de la SVA libre", "2030-03", "2030-03"],
-  ];
+  ].sort((x, y) => String(x[1] || "9").localeCompare(String(y[1] || "9")));
+  const [at, am] = aptoStatus(L);
   setHTML("#md-hitos", `<div class="card-h"><div><h2>Hitos</h2><p>Calculados con lo que registras. Cambian solos.</p></div></div>
     <ol class="steps">${hitos.map(([t, ym, p]) => {
       const done = ym && ym <= today, d = ym && p ? ymDiff(p, ym) : 0;
       return `<li class="step ${done ? "done" : ""}"><span class="n">${done ? "✓" : ""}</span><div><b>${esc(t)}</b> <span class="badge ${d > 0 ? "warn" : d < 0 ? "pos" : ""}">${esc(ymLabel(ym))}</span>${d ? `<small>${d > 0 ? `${d} ${d === 1 ? "mes" : "meses"} después` : `${-d} ${d === -1 ? "mes" : "meses"} antes`} que el plan</small>` : ""}</div></li>`;
-    }).join("")}</ol>`);
+    }).join("")}</ol>
+    <div class="alert ${at}" role="status">${icon(at === "pos" ? "check" : "alert")}<div><b>Apto:</b> ${am} <a href="#vivienda">Ver en Vivienda</a></div></div>`);
 
   // tu 20 %
   const r20 = now.N ? now : L.rows.find(r => r.N) || now, a = r20.mutOwn, f = Math.max(0, 0.2 * r20.N - a - r20.planInvest), i = r20.planInvest;

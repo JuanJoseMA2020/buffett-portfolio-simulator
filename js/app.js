@@ -17,13 +17,17 @@ import * as berkshire from "./views/berkshire.js";
 import * as bitacora from "./views/bitacora.js";
 import * as aprende from "./views/aprende.js";
 import * as mas from "./views/mas.js";
+import * as universo from "./views/universo.js";
+import * as vivienda from "./views/vivienda.js";
+import * as primas from "./views/primas.js";
+import * as ley2028 from "./views/ley2028.js";
 import { APP_VERSION, mm } from "./views/shared.js";
 
-const VIEWS = { mando, mes, deudas, bolsas, operar, portafolio, plan, estres, berkshire, bitacora, aprende, mas };
+const VIEWS = { mando, mes, deudas, bolsas, operar, portafolio, plan, estres, berkshire, bitacora, aprende, mas, universo, vivienda, primas, ley2028 };
 // Pestaña de la barra inferior a la que pertenece cada sección.
-const TAB = { bolsas: "mas", estres: "mas", berkshire: "invertir", bitacora: "mas", aprende: "mas", operar: "invertir", portafolio: "invertir", plan: "invertir" };
+const TAB = { universo: "mas", vivienda: "mas", primas: "mas", ley2028: "mas", bolsas: "mas", estres: "mas", berkshire: "invertir", bitacora: "mas", aprende: "mas", operar: "invertir", portafolio: "invertir", plan: "invertir" };
 const INVEST = ["operar", "portafolio", "plan", "berkshire"];
-const ALIAS = { resumen: "mando", preparacion: "deudas", inicio: "mando", invertir: "operar" };
+const ALIAS = { "2028": "ley2028", apto: "vivienda", resumen: "mando", preparacion: "deudas", inicio: "mando", invertir: "operar" };
 const mounted = new Set();
 let current = null;
 

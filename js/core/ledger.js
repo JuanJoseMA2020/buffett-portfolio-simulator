@@ -18,8 +18,29 @@ export const K = {
   MUT0: 3294247, FEB0: 7924126, CES0: 6718083, CES_APTO: 4880000, CES_2027: 7020225,
   N2028: 6489598, RAISE: 0.025, MUT_OWN_2028: 326000, BONO: 23325000, SVA_BONO: 11250000, PRIMA: 12758030, INT_CES: 842000,
   FIDU_EA: 0.0875, RENTA: 4e6, MUT_FREE: "2029-04", END: "2040-12",
+  RENT: 3036139, FIX: 118200, CES_YEAR: 6849000 * 1.025, SUB: 3467995, V: 561450000, CR: 393015000, CUOTA: 1866000,
 };
 const mRate = ea => Math.pow(1 + ea, 1 / 12) - 1;
+
+// Escenarios del apto (Especificación E5). Base = el plan; los otros sirven para probar qué pasa si sale peor.
+export const SCN = {
+  b: { n: "Base", raise: 0.025, rent: 0.08, bono: 1, fy: 0.0875, cost: "m", k: 1, cruce: 3, subm: 1.5, subsidy: 1, start: 1, ces: 1, imp: 0, mutg: 1,
+    txt: "Sueldo +2,5 %/año, arriendo +8 %, bono como 2028, costos medios, 3 meses de cruce, con subsidio." },
+  p: { n: "Pesimista", raise: 0, rent: 0.1, bono: 0.6, fy: 0.06, cost: "h", k: 1.25, cruce: 6, subm: 3, subsidy: 0, start: 0.75, ces: 1, imp: 5e6, mutg: 0,
+    txt: "Sin aumentos, arriendo +10 %/año, bono 40 % más bajo, arranca 2029 con 25 % menos en vivienda y Fiducuenta, Fiducuenta al 6 %, acabados caros +25 %, escrituras +10 %, 6 meses de cruce, 3 de subrogación, sin subsidio y 5 M de imprevistos." },
+  x: { n: "Muy pesimista", raise: 0, rent: 0.12, bono: 0, fy: 0.05, cost: "h", k: 1.5, cruce: 6, subm: 3, subsidy: 0, start: 0.5, ces: 0, imp: 10e6, mutg: 0,
+    txt: "Sin aumentos, arriendo +12 %/año, sin bono en 2029–2030, arranca 2029 con la mitad en vivienda y Fiducuenta, sin cesantías, Fiducuenta al 5 %, acabados caros +50 %, cuota +5 %, 6 meses de cruce, 3 de subrogación, sin subsidio y 10 M de imprevistos." },
+};
+/** Costos de la entrega para tu parte (escrituras 50 %, subrogación 60 %, acabados 50 %). Rangos de la Especificación. */
+export function aptoCosts(S) {
+  const V = 561450000, CR = 393015000;
+  const eL = 0.0027 * V + 0.0167 * V + 0.0027 * CR + 4e5 + 0.004 * CR, eH = 0.0027 * V + 0.02 * V + 0.003 * CR + 12e5 + 0.004 * CR, hi = S.cost === "h";
+  return { esc: ((hi ? eH : (eL + eH) / 2) / 2) * (S.k > 1 ? 1.1 : 1), sub: 0.6 * 0.01 * CR * S.subm, f1: (hi ? 15.5e6 : 13.125e6) * S.k, f2: (hi ? 8.5e6 : 6.75e6) * S.k, imp: S.imp, cuota: 1866000 * (S.k > 1 ? 1.05 : 1), eL, eH };
+}
+/** De dónde sale cada pago del apto, en este orden. La inversión va casi al final: venderla tiene costos e impuestos. */
+export const SRC_ORDER = ["fv", "ces", "fid", "mut", "sva", "inv", "col"];
+export const SRC_NAME = { fv: "Fondo de vivienda", ces: "Cesantías", fid: "Fiducuenta (sobre el fondo de emergencias)", mut: "Mutuo (ya libre)", sva: "SVA (ya libre)", inv: "Vender inversión (~lo aportado)", col: "Tu fondo de emergencias", falta: "No hay de dónde", mes: "Plata del mes (lo que era el arriendo)" };
+const snapB = (B, sva, ym) => { const sv = sva.reduce((s, x) => s + x.a, 0), svL = sva.filter(x => ym >= x.free).reduce((s, x) => s + x.a, 0), mutL = ym >= K.MUT_FREE ? B.mut : 0; return { fv: B.fv, fid: B.fid, ces: B.ces, mut: B.mut, mutL, sva: sv, svaL: svL, inv: B.inv }; };
 export const ymAdd = (ym, n) => { const [y, m] = ym.split("-").map(Number), d = new Date(y, m - 1 + n, 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`; };
 export const ymDiff = (a, b) => { const [ay, am] = a.split("-").map(Number), [by, bm] = b.split("-").map(Number); return (by - ay) * 12 + bm - am; };
 
@@ -80,7 +101,7 @@ export const pendingAdjust = row => (row?.blocks || []).reduce((n, b) => n + (Ma
 export const COVER = ["ti", "next", "fidu", "none"];
 
 // ------------------------------------------------------------------ registros del usuario
-export const EMPTY = () => ({ v: 1, checks: {}, amt: {}, nom: {}, neto: {}, diff: {}, cover: {}, extra: [], bal: {}, rates: {}, params: { investShare: 100, fundMonths: 6 } });
+export const EMPTY = () => ({ v: 1, checks: {}, amt: {}, nom: {}, neto: {}, diff: {}, cover: {}, extra: [], bal: {}, rates: {}, params: { investShare: 100, fundMonths: 6, entrega: "2029-12", pause: 0 } });
 const isYM = v => /^\d{4}-\d{2}$/.test(v);
 const num = v => (Number.isFinite(+v) ? +v : 0);
 /** Valida lo guardado en el dispositivo (o un respaldo) y descarta lo que no cumpla el esquema. */
@@ -104,6 +125,8 @@ export function sanitizeRecords(o) {
   const p = o.params || {};
   r.params.investShare = Math.min(100, Math.max(0, Number.isFinite(+p.investShare) ? +p.investShare : 100));
   r.params.fundMonths = [3, 4, 5, 6, 9, 12].includes(+p.fundMonths) ? +p.fundMonths : 6;
+  r.params.entrega = isYM(p.entrega) && p.entrega >= "2029-01" && p.entrega <= "2030-12" ? p.entrega : "2029-12";
+  r.params.pause = [0, 3, 6, 9, 12, 18, 24].includes(+p.pause) ? +p.pause : 0;
   return r;
 }
 
@@ -116,6 +139,7 @@ export function sanitizeRecords(o) {
 export function run(plan, rec, opt = {}) {
   const M = plan.months, today = opt.today || new Date().toISOString().slice(0, 7), invested = opt.invested || {};
   const share = rec.params.investShare / 100, fMonths = rec.params.fundMonths;
+  const entrega = opt.entrega || rec.params.entrega;
   const rf = mRate(K.FIDU_EA);
   const rateOf = (d, ym) => { const o = rec.rates[d.k]; return mRate(o && ym >= o.from ? o.ea : d.ea); };
   const dd = Object.fromEntries(DEBTS.map(d => [d.k, 0]));          // diferencia real − plan por deuda
@@ -300,50 +324,105 @@ export function run(plan, rec, opt = {}) {
       recBal: rec.bal[ym] || null, ti: mo.ti + tiDelta, tiDelta, T, half, N: mo.law?.N || 0, fidm: mo.fidm || 0, mutOwn: own,
       planInvest, invest: realInvest, pay, freed, cover,
     };
+    row.inv = (rows.at(-1)?.inv || 0) + realInvest;
     rows.push(row);
     prev = { bal, plan: { ...planBal }, fidu, tot };
   }
 
-  // -------- proyección 2029+ (escenario base del plan; estimado)
-  let fidu = prev.fidu, mutuo = rows.at(-1).mutuo, bal = { ...prev.bal }, renA = 0;
-  for (let ym = "2029-01"; ym <= K.END; ym = ymAdd(ym, 1)) {
-    const [y, m] = ym.split("-").map(Number), g = Math.pow(1 + K.RAISE, y - 2028), N = K.N2028 * g, half = N / 2;
+  // -------- proyección 2029+ con el apto (Especificación E4/E5; todo estimado)
+  const S = SCN[opt.scenario] || SCN.b, E = ymDiff("2029-01", entrega), NC = S.cruce, endC = E + 1 + NC;
+  const C = aptoCosts(S), fr = mRate(S.fy), pauseFrom = rec.params.pause ? ymAdd(entrega, -rec.params.pause) : null;
+  const B = { fv: fv + fvd, fid: prev.fidu, ces, mut: rows.at(-1).mutuo, inv: rows.reduce((s, r) => s + r.invest, 0) };
+  let bal = { ...prev.bal }, renA = 0, f2left = C.f2, adj = 0, atE = null, TE = 4e6;
+  if (S.start < 1) { adj = (B.fv + B.fid) * (1 - S.start); B.fv *= S.start; B.fid *= S.start; }
+  if (!S.ces) { adj += B.ces; B.ces = 0; }
+  const draws = {}, pays = [];
+  for (let i = 0, ym = "2029-01"; ym <= K.END; i++, ym = ymAdd(ym, 1)) {
+    const [y, m] = ym.split("-").map(Number), g = Math.pow(1 + S.raise, y - 2028), N = K.N2028 * g, half = N / 2;
     const status = ym < today ? "past" : ym === today ? "now" : "future";
-    const own = K.MUT_OWN_2028 * g, mf = 0.2 * N - own, T = fundTarget(ym, half, fMonths);
+    const R = K.RENT * Math.pow(1 + S.rent, (y - 2028) - (m < 8 ? 1 : 0));
+    const ph = i < E ? "antes" : i <= E + 1 ? "entrega" : i <= endC ? "cruce" : "apto";
+    const T = fundTarget(ym, half, fMonths);
+    const ent = [["Nómina neta (base del 50/30/20)", N]], sal = [], ah = [], apto = [];
+    if (i === 0 && adj) ah.push([`Ajuste del escenario: supone que 2027–2028 salieron peor${S.ces ? "" : " y no tienes cesantías"}`, -adj]);
+    const rent = i <= endC ? R : 0, cuo = i > endC ? C.cuota : 0, needs = rent + cuo + K.FIX;
+    if (rent) sal.push(["Aporte al hogar (arriendo)", rent]);
+    if (cuo) sal.push(["Tu 60 % de la cuota del apto", cuo]);
+    sal.push(["Celular, abuela y SURA", K.FIX]);
+    let ti = 0.3 * N - Math.max(0, needs - half), libre = Math.max(0, half - needs);
+    const own = K.MUT_OWN_2028 * (S.mutg ? g : 1), mf = 0.2 * N - own;
     const pay = Object.fromEntries(DEBTS.map(d => [d.k, 0]));
-    for (const x of extrasOf(ym)) { if (x.kind === "abono" && x.debt) pay[x.debt] += x.a; else if (x.kind === "fidu") fidu += x.a; else if (x.kind === "mutuo") mutuo += x.a; }
+    for (const x of extrasOf(ym)) { if (x.kind === "abono" && x.debt) pay[x.debt] += x.a; else if (x.kind === "fidu") B.fid += x.a; else if (x.kind === "mutuo") B.mut += x.a; }
     let tiAdj = 0;
     for (const c of carry.filter(c => c.ym === ym)) { if (c.debt) pay[c.debt] += c.a; tiAdj -= c.a; }
     carry = carry.filter(c => c.ym !== ym);
+    ti += tiAdj;
+    // deudas que sigan vivas (si el plan se atrasó): primero se pagan con el 20 %
     let budget = mf, cover = 0, over = 0;
     for (const d of DEBTS) {
       const nb = bal[d.k] * (1 + rateOf(d, ym)) - pay[d.k];
-      if (nb < 0) over += -nb; // abono de más: va a la Fiducuenta
+      if (nb < 0) over += -nb;
       bal[d.k] = nb < 1 ? 0 : nb;
       if (rec.bal[ym]?.[d.k] != null) bal[d.k] = rec.bal[ym][d.k];
       const use = Math.min(bal[d.k], budget); bal[d.k] -= use; budget -= use; cover += use;
       if (bal[d.k] < 1) bal[d.k] = 0;
     }
     const tot = DEBTS.reduce((s, d) => s + bal[d.k], 0);
-    mutuo += own * 1.5;
-    const prevFidu = fidu;
-    fidu = fidu * (1 + rf) + budget + over;
-    if (m === 2) ces += 6849000 * 1.025 * g;
-    if (m === 3) { const b = K.BONO * g; renA = Math.min(K.RENTA, 0.5 * b); fv += 0.5 * b - renA; fidu += 0.2 * b; sva.push({ a: K.SVA_BONO * g, free: `${y + 3}-03` }); }
-    if (m === 9) { if (renA < K.RENTA) fidu -= K.RENTA - renA; renA = 0; }
-    if (m === 6 || m === 12) { const pr = K.PRIMA * g; fv += 0.5 * pr; mutuo += 0.2 * pr; }
-    const planInvest = tot < 1 && prevFidu >= T ? Math.round(budget * share) : 0;
+    B.mut += own * 1.5;
+    ah.push([`Mutuo por nómina (tú ${Math.round(own).toLocaleString("es-CO")} + banco ${Math.round(own / 2).toLocaleString("es-CO")})`, own * 1.5]);
+    const prevFid = B.fid;
+    B.fid = B.fid * (1 + fr) + budget + over;
+    if (cover) sal.push(["Deudas que siguen vivas (sale de tu 20 %)", cover]);
+    if (m === 1) { ent.push(["Intereses de cesantías", K.INT_CES * g]); ti += K.INT_CES * g; }
+    if (m === 2 && S.ces) { const c = K.CES_YEAR * g; B.ces += c; ah.push([`Cesantías de ${y - 1} (al fondo)`, c]); }
+    if (m === 3 && S.bono) {
+      const b = K.BONO * g * S.bono; ent.push(["Bono (efectivo)", b]);
+      sva.push({ a: K.SVA_BONO * g * S.bono, free: `${y + 3}-03` }); ah.push([`Protección SVA (libre en mar ${y + 3})`, K.SVA_BONO * g * S.bono]);
+      renA = Math.min(K.RENTA, 0.5 * b); B.fv += 0.5 * b - renA; ah.push(["Fondo de vivienda (50 % del bono − renta)", 0.5 * b - renA]);
+      ti += 0.3 * b; B.fid += 0.2 * b; ah.push(["Fiducuenta (20 % del bono)", 0.2 * b]); sal.push(["Apartado para la renta de septiembre", renA]);
+    }
+    if (m === 9) { if (renA < K.RENTA) { B.fid -= K.RENTA - renA; sal.push(["Renta: lo que el bono no cubrió (sale de la Fiducuenta)", K.RENTA - renA]); } renA = 0; }
+    if (m === 6 || m === 12) { const pr = K.PRIMA * g; ent.push(["Prima", pr]); B.fv += 0.5 * pr; ah.push(["Fondo de vivienda (50 % de la prima)", 0.5 * pr]); ti += 0.3 * pr; B.mut += 0.2 * pr; ah.push(["Mutuo extraordinario (20 % de la prima)", 0.2 * pr]); }
+    // inversión: lo que sobra del 20 % cuando no debes y el fondo de emergencias está completo
+    const paused = pauseFrom && ym >= pauseFrom && i <= endC;
+    const planInvest = tot < 1 && prevFid >= T && !paused ? Math.round(budget * share) : 0;
     const realInvest = status === "past" ? (invested[ym] || 0) : Math.max(planInvest, invested[ym] || 0);
-    fidu -= realInvest;
-    if (rec.bal[ym]?.fidu != null) fidu = rec.bal[ym].fidu;
-    if (rec.bal[ym]?.mutuo != null) mutuo = rec.bal[ym].mutuo;
+    B.fid -= realInvest; B.inv += realInvest;
+    if (realInvest) ah.push(["Inversión (lo que sobra del 20 %)", realInvest]); else if (budget > 0) ah.push(["Fiducuenta (aporte del mes)", budget]);
+    // pagos del apto: salen en orden de las bolsas
+    if (i === E) { atE = snapB(B, sva, ym); TE = T; }
+    const room = k => k === "fv" || k === "ces" || k === "inv" ? Math.max(0, B[k]) : k === "fid" ? Math.max(0, B.fid - T) : k === "mut" ? (ym >= K.MUT_FREE ? Math.max(0, B.mut) : 0) : k === "sva" ? sva.filter(x => ym >= x.free).reduce((s, x) => s + x.a, 0) : k === "col" ? Math.max(0, Math.min(T, B.fid)) : 0;
+    const take = (amt, what) => {
+      let r = amt; const src = [];
+      for (const k of SRC_ORDER) {
+        const u = Math.min(room(k), r); if (u <= 0) continue;
+        if (k === "sva") { let q = u; for (const x of sva) if (ym >= x.free && q > 0) { const d = Math.min(x.a, q); x.a -= d; q -= d; } }
+        else if (k === "col") B.fid -= u; else B[k] -= u;
+        draws[k] = (draws[k] || 0) + u; r -= u; src.push([k, u]);
+        if (r <= 0) break;
+      }
+      if (r > 0) { draws.falta = (draws.falta || 0) + r; src.push(["falta", r]); }
+      pays.push({ what, amt, src, ym }); return src;
+    };
+    const A = (l, a, w) => apto.push([l, a, take(a, w)]);
+    if (i === E) { A("Escrituras, notaría y registro (tu 50 %)", C.esc, "Escrituras (tu 50 %)"); A("Intereses de subrogación (1.er mes)", C.sub / 2, "Subrogación"); }
+    if (i === E + 1) { A("Intereses de subrogación (hasta el desembolso)", C.sub / 2, "Subrogación"); A("Acabados fase 1 (mitad)", C.f1 / 2, "Acabados fase 1"); }
+    if (i === E + 2) { A("Acabados fase 1 (resto)", C.f1 / 2, "Acabados fase 1"); if (C.imp) A("Imprevistos de obra y mudanza", C.imp, "Imprevistos"); }
+    if (i >= E + 2 && i <= endC) A("Cuota del apto en el cruce (tu 60 %)", C.cuota, "Cuota en meses de cruce");
+    if (i === E + 3 && S.subsidy) { B.fv += K.SUB / 2; ent.push(["Tu mitad del subsidio de escrituras", K.SUB / 2]); }
+    if (i > endC && f2left > 0) { const u = Math.min(libre, f2left); if (u > 0) { f2left -= u; libre -= u; apto.push(["Acabados fase 2 (con lo que era el arriendo)", u, [["mes", u]]]); pays.push({ what: "Acabados fase 2", amt: u, src: [["mes", u]], ym }); } }
+    if (rec.bal[ym]?.fidu != null) B.fid = rec.bal[ym].fidu;
+    if (rec.bal[ym]?.mutuo != null) B.mut = rec.bal[ym].mutuo;
     rows.push({
       ym, lab: ym, y, m, src: "proy", status, blocks: [], checked: 0, total: 0, recorded: false, plan: null,
-      bal: { ...bal }, tot, fidu, mutuo, feb: 0, ces, fv: fv + fvd, sva: sva.reduce((s, x) => s + x.a, 0), svaFree: sva.filter(x => ym >= x.free).reduce((s, x) => s + x.a, 0),
-      ti: 0.3 * N + tiAdj, tiDelta: tiAdj, T, half, N, fidm: mf, mutOwn: own, planInvest, invest: realInvest, pay, freed: 0, cover,
+      bal: { ...bal }, tot, fidu: B.fid, mutuo: B.mut, feb: 0, ces: B.ces, fv: B.fv, inv: B.inv,
+      sva: sva.reduce((s, x) => s + x.a, 0), svaFree: sva.filter(x => ym >= x.free).reduce((s, x) => s + x.a, 0),
+      ti, tiDelta: tiAdj, T, half, N, fidm: mf, mutOwn: own, planInvest, invest: realInvest, pay, freed: 0, cover,
+      ph, ent, sal, ah, apto, libre, rent, cuota: cuo, paused: !!paused,
     });
   }
-  return { ...summarize(rows, plan, today), rec };
+  const apt = { E, entrega, NC, endC, C, S, draws, pays, TE, atE: atE || snapB(B, sva, K.END) };
+  return { ...summarize(rows, plan, today), rec, apt };
 }
 
 function summarize(rows, plan, today) {

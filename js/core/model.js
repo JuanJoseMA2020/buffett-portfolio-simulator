@@ -46,6 +46,18 @@ export function center() {
   lcache = { rev: state.rev, L: runLedger(state.planData, store.ledger(), { today: ymOf(new Date()), invested: investedByMonth() }) };
   return lcache.L;
 }
+/** El mismo motor con otro escenario o fecha de entrega (para probar «¿y si sale peor?»). No cambia nada guardado. */
+let scache = {};
+export function centerWith(o = {}) {
+  if (!state.planData) return null;
+  const k = `${state.rev}|${o.scenario || "b"}|${o.entrega || ""}|${o.pause ?? ""}|${o.share ?? ""}`;
+  if (scache.k === k) return scache.L;
+  const rec = store.ledger();
+  if (o.pause != null) rec.params.pause = o.pause;
+  if (o.share != null) rec.params.investShare = o.share;
+  scache = { k, L: runLedger(state.planData, rec, { today: ymOf(new Date()), invested: investedByMonth(), scenario: o.scenario, entrega: o.entrega }) };
+  return scache.L;
+}
 /** Guarda cambios en tus registros del plan y recalcula todo. */
 export function saveRecords(mut) { const r = store.ledger(); mut(r); store.saveLedger(r); state.rev++; syncInvestPlan(); }
 /** El plan de inversión (fecha de inicio y aporte) sale del motor: lo que sobra del 20 %. */
