@@ -79,12 +79,12 @@
   // Tarifas públicas revisadas en dic-2026 (fuentes en la Guía). Las marcadas "est." son estimaciones:
   // la app no publica ese dato y hay que verificarlo dentro de ella antes de depositar.
   const BROKERS = {
-    trii: { name: "Trii", wireFee: 0, fxSpread: 0.01, depositPct: 0, depositMin: 0, commPct: 0.002, minFee: 0, perShare: 0, maxFeePct: 0, perOrder: 0, safety: 90, ease: 95, est: ["fxSpread"] },
+    trii: { name: "Trii", wireFee: 0, fxSpread: 0.01, depositPct: 0, depositMin: 0, commPct: 0.002, sellCommPct: 0.002, gmfPct: 0.004, divFeePct: 0.01, minFee: 0, perShare: 0, maxFeePct: 0, perOrder: 0, safety: 90, ease: 95, est: ["fxSpread", "gmfPct"] },
     xtb:  { name: "XTB", wireFee: 0, fxSpread: 0.005, depositPct: 0, depositMin: 0, commPct: 0, minFee: 0, perShare: 0, maxFeePct: 0, perOrder: 0, safety: 60, ease: 75, est: [] },
     hapi: { name: "Hapi", wireFee: 0, fxSpread: 0.005, depositPct: 0.0045, depositMin: 1.99, commPct: 0, minFee: 0, perShare: 0, maxFeePct: 0, perOrder: 0.15, withdrawFee: 4.99, safety: 85, ease: 85, est: ["fxSpread"] },
     ibkr: { name: "Interactive Brokers", wireFee: 25, fxSpread: 0.015, depositPct: 0, depositMin: 0, commPct: 0, minFee: 0.35, perShare: 0.0035, maxFeePct: 0.01, perOrder: 0, safety: 95, ease: 50, est: [] },
   };
-  const COST_KEYS = ["wireFee", "fxSpread", "depositPct", "depositMin", "commPct", "minFee", "perShare", "maxFeePct", "perOrder", "withdrawFee"];
+  const COST_KEYS = ["wireFee", "fxSpread", "depositPct", "depositMin", "commPct", "minFee", "perShare", "maxFeePct", "perOrder", "withdrawFee", "sellCommPct", "gmfPct", "divFeePct"];
 
   // Costo de un año con una app: aporte mensual en US$, cada cuántos meses compras y qué compras (pesos + precios).
   function yearCost(b, monthlyUsd, everyMonths, assets) {
@@ -131,7 +131,8 @@
   function withdrawCalc(valueLocal, basisLocal, net, fx, p) {
     if (!(net > 0) || !(valueLocal > 0)) return { gross: 0, net: 0, tax: 0, cost: 0, frac: 0, short: net > 0 };
     const g = Math.max(0, 1 - basisLocal / valueLocal);
-    const fee = (p.withdrawFee || 0) * fx, sp = p.fxSpread || 0;
+    // Costos de salida proporcionales: cambio a pesos + comisión de venta + 4x1000 (si aplica).
+    const fee = (p.withdrawFee || 0) * fx, sp = (p.fxSpread || 0) + (p.sellCommPct || 0) + (p.gmfPct || 0);
     let gross = (net + fee) / Math.max(0.05, 1 - g * p.cgt - sp), short = false;
     if (gross > valueLocal) { gross = valueLocal; short = true; }
     const tax = gross * g * p.cgt, cost = gross * sp + Math.min(fee, gross);
@@ -171,9 +172,11 @@
       for (const a of st) {
         a.price *= (1 + a.pgM) * shock;
         const gross = a.shares * a.price * a.divM;
+        const divFee = gross * (1 - p.withholding) * (p.divFeePct || 0);
         costs.dividendTax += gross * p.withholding;
-        divYear += gross * (1 - p.withholding);
-        a.shares += gross * (1 - p.withholding) / a.price;
+        costs.commissions += divFee;
+        divYear += gross * (1 - p.withholding) - divFee;
+        a.shares += (gross * (1 - p.withholding) - divFee) / a.price;
       }
       contributed += s.save; basis += s.save;
       if (s.investLocal > 0) {

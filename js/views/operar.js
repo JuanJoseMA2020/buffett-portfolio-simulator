@@ -156,7 +156,7 @@ function renderSell() {
   const inp = $("#op-net"), all = inp.dataset.all === "1";
   const want = all ? Infinity : parseFloat(inp.value) || 0;
   if (!(want > 0)) { setHTML("#op-ticket", `<div class="empty">Escribe cuánto necesitas o simula la venta total.</div>`); $("#op-sell-reg").hidden = true; return; }
-  const t = withdrawalTicket(pf.val, all ? 1e15 : want, { fxNow: fx, fxSpread: p.fxSpread, withdrawFee: p.withdrawFee, cgt: state.plan.cgt / 100, incomeRate: state.plan.incomeRate / 100, today: pf.today });
+  const t = withdrawalTicket(pf.val, all ? 1e15 : want, { fxNow: fx, fxSpread: p.fxSpread, withdrawFee: p.withdrawFee, sellCommPct: p.sellCommPct, gmfPct: p.gmfPct, cgt: state.plan.cgt / 100, incomeRate: state.plan.incomeRate / 100, today: pf.today });
   lastTicket = t;
   if (!t) return;
   const totalTax = t.taxLong + t.taxShort;
@@ -164,13 +164,15 @@ function renderSell() {
     <div class="kpis">
       <div class="kpi"><span class="kpi-l">Vendes</span><span class="kpi-v num">${M(t.grossLocal)}</span><span class="kpi-s num">${usd(t.grossUsd)} · ${pct(t.f, 1)} del portafolio</span></div>
       <div class="kpi"><span class="kpi-l">Impuesto a apartar</span><span class="kpi-v num">${M(totalTax)}</span><span class="kpi-s">se paga en la declaración</span></div>
-      <div class="kpi"><span class="kpi-l">Costos de salida</span><span class="kpi-v num">${M(t.spreadLocal + t.feeLocal)}</span><span class="kpi-s">cambio y cobro de la app</span></div>
+      <div class="kpi"><span class="kpi-l">Costos de salida</span><span class="kpi-v num">${M(t.spreadLocal + t.sellFeeLocal + t.gmfLocal + t.feeLocal)}</span><span class="kpi-s">cambio, comisión y 4x1000</span></div>
       <div class="kpi hero"><span class="kpi-l">Recibes limpio</span><span class="kpi-v num">${M(t.net)}</span><span class="kpi-s">${all ? "venta total" : `te queda invertido ${M(t.remainingLocal)}`}</span></div>
     </div>
     <h3>Detalle</h3>
     <div class="rows">
       <div class="row"><span>Venta bruta</span><span class="v num">${M(t.grossLocal)}</span></div>
       <div class="row"><span>Cambio de dólares a pesos (${pct(p.fxSpread, 1)})</span><span class="v num neg">−${M(t.spreadLocal)}</span></div>
+      <div class="row"><span>Comisión de venta (${pct(p.sellCommPct || 0, 1)})</span><span class="v num neg">−${M(t.sellFeeLocal)}</span></div>
+      <div class="row"><span>4x1000 al pasar a pesos (${pct(p.gmfPct || 0, 1)})<small>${p.gmfPct ? "Estimado: confirma con tu app si te lo cobran" : "Esta app no lo cobra en el retiro"}</small></span><span class="v num neg">−${M(t.gmfLocal)}</span></div>
       <div class="row"><span>Cobro por retiro de ${esc(p.broker.name)}</span><span class="v num neg">−${M(t.feeLocal)}</span></div>
       <div class="row"><span>Ganancia de lotes con 2 años o más: ${M(t.gainLong)}<small>Ganancia ocasional ${pct(state.plan.cgt / 100)}</small></span><span class="v num neg">−${M(t.taxLong)}</span></div>
       <div class="row"><span>Ganancia de lotes con menos de 2 años: ${M(t.gainShort)}<small>Se suma a tu renta. Estimado con tu tarifa marginal de ${pct(state.plan.incomeRate / 100)} (ajústala en Plan → Ajustes avanzados)</small></span><span class="v num neg">−${M(t.taxShort)}</span></div>

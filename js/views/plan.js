@@ -71,6 +71,8 @@ export function mount(el) {
         ${field("Comisión mínima por compra (US$)", "minFee", `type="number" step="0.01" min="0"`)}
         ${field("Cargo fijo por compra (US$)", "perOrder", `type="number" step="0.01" min="0"`)}
         ${field("Cobro por retiro (US$)", "withdrawFee", `type="number" step="0.01" min="0"`)}
+        ${field("Comisión por venta (% del monto)", "sellCommPct", `type="number" step="0.05" min="0"`)}
+        ${field("4x1000 al retirar (%)", "gmfPct", `type="number" step="0.1" min="0"`, "0,4 si el dinero pasa por una cuenta no exenta")}
       </div></div>
       <div class="actions"><button type="button" class="btn danger" id="pl-reset">Restablecer valores del plan</button></div>
     </details>

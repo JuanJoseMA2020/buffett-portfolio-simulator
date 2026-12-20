@@ -75,7 +75,9 @@ export function render() {
       <li><b>Cambio de pesos a dólares.</b> La app te vende el dólar un poco más caro que la tasa de referencia (0,5 a 1,5 %). Con montos pequeños es el costo que más pesa.</li>
       <li><b>Depósito o giro.</b> Algunas cobran un mínimo por depósito (Hapi ≈ US$2) o exigen giro internacional (IBKR ≈ US$25). Con 120.000 pesos al mes, US$2 por depósito ya es cerca del 6 %.</li>
       <li><b>Comisión de compra.</b> De 0 % (XTB) a 0,2 % (Trii), o un cargo fijo por orden (Hapi US$0,15). Con poco dinero conviene una sola acción (BRK-B) y no cinco.</li>
-      <li><b>Al retirar.</b> Vuelves a pagar el cambio de moneda (ahora de dólares a pesos) y, en algunas apps, un cobro por retiro.</li>
+      <li><b>Al vender y retirar.</b> Comisión de venta (Trii 0,2 %), otra vez el cambio de moneda (ahora de dólares a pesos), en algunas apps un cobro por retiro y, según el caso, el 4x1000.</li>
+      <li><b>4x1000 (GMF).</b> Marca tu cuenta de ahorros principal como exenta en tu banco (cubre hasta 350 UVT al mes) para que depositar a la app no te cueste ese 0,4 %.</li>
+      <li><b>Suscripciones «Pro».</b> Solo convienen si mueves millones cada mes. Con aportes pequeños, la comisión normal es mucho más barata.</li>
     </ul>
     <p>En <b>Operar</b> ves este desglose exacto antes de cada compra o venta, con el punto de equilibrio: cuánto tiene que subir la acción para recuperar los costos.</p>
   </section>

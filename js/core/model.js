@@ -16,10 +16,10 @@ export const DEFAULT_PLAN = Object.freeze({
   currency: "COP", contribMode: "fixed", monthly: 120000, income: 0, savingsPct: 10, years: 8, initial: 0, goal: 0, goalName: "",
   strategy: "brk", everyMonths: 1, payday: 15, startMonth: defaultStart(), broker: "auto",
   incomeGrowth: 0, inflation: 5, devaluation: 3, fx0: null, alpha: 50, anchor: 8,
-  wireFee: 0, fxSpread: 1, depositPct: 0, depositMin: 0, commPct: 0.2, minFee: 0, perOrder: 0, withdrawFee: 0,
+  wireFee: 0, fxSpread: 1, depositPct: 0, depositMin: 0, commPct: 0.2, minFee: 0, perOrder: 0, withdrawFee: 0, sellCommPct: 0.2, gmfPct: 0,
   withholding: 30, cgt: 15, incomeRate: 19, rebalance: false, withdrawals: [],
 });
-export const NUMERIC = ["monthly", "income", "savingsPct", "years", "initial", "goal", "everyMonths", "payday", "incomeGrowth", "inflation", "devaluation", "fx0", "alpha", "anchor", "wireFee", "fxSpread", "depositPct", "depositMin", "commPct", "minFee", "perOrder", "withdrawFee", "withholding", "cgt", "incomeRate"];
+export const NUMERIC = ["monthly", "income", "savingsPct", "years", "initial", "goal", "everyMonths", "payday", "incomeGrowth", "inflation", "devaluation", "fx0", "alpha", "anchor", "wireFee", "fxSpread", "depositPct", "depositMin", "commPct", "minFee", "perOrder", "withdrawFee", "sellCommPct", "gmfPct", "withholding", "cgt", "incomeRate"];
 const BROKER_KEYS = ["auto", "trii", "xtb", "hapi", "ibkr", "custom"];
 export const STRATEGIES = {
   brk: { name: "Berkshire Hathaway (BRK-B)", short: "BRK-B", desc: "Una sola acción que contiene todo el portafolio y los negocios propios de Berkshire. Sin dividendos: no pierdes el 30 % de retención. Una sola comisión." },
@@ -142,7 +142,7 @@ export function assetsFor(strategy, p) {
 // ------------------------------------------------------------------ costos por app
 export const customBroker = () => {
   const P = state.plan;
-  return { name: "Otra app", wireFee: P.wireFee, fxSpread: P.fxSpread / 100, depositPct: P.depositPct / 100, depositMin: P.depositMin, commPct: P.commPct / 100, minFee: P.minFee, perShare: 0, maxFeePct: 0, perOrder: P.perOrder, withdrawFee: P.withdrawFee, safety: 50, ease: 50, est: [] };
+  return { name: "Otra app", wireFee: P.wireFee, fxSpread: P.fxSpread / 100, depositPct: P.depositPct / 100, depositMin: P.depositMin, commPct: P.commPct / 100, minFee: P.minFee, perShare: 0, maxFeePct: 0, perOrder: P.perOrder, withdrawFee: P.withdrawFee, sellCommPct: P.sellCommPct / 100, gmfPct: P.gmfPct / 100, divFeePct: 0, safety: 50, ease: 50, est: [] };
 };
 export function ranking(p) {
   const assets = assetsFor(state.plan.strategy, p);

@@ -207,7 +207,7 @@ export function purchaseBreakdown(amountLocal, fx, transfer, orders, exitSpread)
  * opts: {fxNow, fxSpread, withdrawFee (USD), cgt (ganancia ocasional), incomeRate (renta, para < 2 años), today}
  */
 export function withdrawalTicket(val, netLocal, opts) {
-  const { fxNow, fxSpread = 0, withdrawFee = 0, cgt = 0.15, incomeRate = 0.19, today } = opts;
+  const { fxNow, fxSpread = 0, withdrawFee = 0, sellCommPct = 0, gmfPct = 0, cgt = 0.15, incomeRate = 0.19, today } = opts;
   const total = val.valueUsd;
   if (!(total > 0) || !(netLocal > 0)) return null;
   const evalAt = f => {
@@ -231,11 +231,12 @@ export function withdrawalTicket(val, netLocal, opts) {
       lines.push({ ticker: r.ticker, shares: sellShares, price: r.price, proceedsUsd });
     }
     const grossLocal = grossUsd * fxNow;
-    const spreadLocal = grossLocal * fxSpread, feeLocal = withdrawFee * fxNow;
+    const spreadLocal = grossLocal * fxSpread, feeLocal = withdrawFee * fxNow, sellFeeLocal = grossLocal * sellCommPct;
+    const gmfLocal = Math.max(0, grossLocal - spreadLocal - sellFeeLocal - feeLocal) * gmfPct;
     // Las pérdidas no generan impuesto (simplificación prudente: no se compensan aquí).
     const taxLong = Math.max(0, gainLong) * cgt, taxShort = Math.max(0, gainShort) * incomeRate;
-    const net = grossLocal - spreadLocal - feeLocal - taxLong - taxShort;
-    return { f, lines, grossUsd, grossLocal, spreadLocal, feeLocal, gainLong, gainShort, taxLong, taxShort, costLocal, net };
+    const net = grossLocal - spreadLocal - sellFeeLocal - gmfLocal - feeLocal - taxLong - taxShort;
+    return { f, lines, grossUsd, grossLocal, spreadLocal, sellFeeLocal, gmfLocal, feeLocal, gainLong, gainShort, taxLong, taxShort, costLocal, net };
   };
   const all = evalAt(1);
   if (all.net <= netLocal) return { ...all, short: all.net < netLocal - 1, remainingLocal: 0 };

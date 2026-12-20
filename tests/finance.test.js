@@ -98,3 +98,14 @@ test("plan de deudas: un ingreso extra adelanta la fecha", () => {
   const sin = debtPlan({ debts: d, budget: 400_000 }), con = debtPlan({ debts: d, budget: 400_000, extras: [{ m: 3, amount: 3e6 }] });
   assert.ok(con.steps.highPaidAt < sin.steps.highPaidAt);
 });
+
+test("retiro: comisión de venta y 4x1000 reducen lo recibido y el boleto sigue cuadrando", () => {
+  const txs = [{ id: "a", date: "2020-01-01", type: "buy", ticker: "X", shares: 10, price: 100, fee: 0, fx: 4000 }];
+  const lots = buildLots(txs, 4000), val = valuation(lots, () => 150, 4000);
+  const base = { fxNow: 4000, fxSpread: 0.01, cgt: 0.15, incomeRate: 0.19, today: "2026-12-20" };
+  const a = withdrawalTicket(val, 1e15, base), b = withdrawalTicket(val, 1e15, { ...base, sellCommPct: 0.002, gmfPct: 0.004 });
+  assert.ok(b.net < a.net);
+  assert.ok(Math.abs(b.grossLocal - b.spreadLocal - b.sellFeeLocal - b.gmfLocal - b.taxLong - b.taxShort - b.net) < 1e-6);
+  const c = withdrawalTicket(val, 1000000, { ...base, sellCommPct: 0.002, gmfPct: 0.004 });
+  assert.ok(Math.abs(c.net - 1000000) < 1);
+});

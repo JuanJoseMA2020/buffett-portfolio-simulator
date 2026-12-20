@@ -34,7 +34,7 @@ export function quotePurchase(R, amountLocal, current = {}) {
   const p = R.p;
   const tr = Sim.transferNet(amountLocal, p.fx0, p);
   const orders = Sim.buyPlan(R.assets, current, tr.usd, p, 1);
-  const bd = purchaseBreakdown(amountLocal, p.fx0, tr, orders, p.fxSpread);
+  const bd = purchaseBreakdown(amountLocal, p.fx0, tr, orders, (p.fxSpread || 0) + (p.sellCommPct || 0) + (p.gmfPct || 0));
   return { tr, orders, bd };
 }
 export function waterfall(bd, fx) {
@@ -53,7 +53,7 @@ export function costSummary(bd) {
   return `<div class="kpis k3">
     <div class="kpi"><span class="kpi-l">Costo de esta compra</span><span class="kpi-v num">${pct(bd.costPct, 2)}</span><span class="kpi-s num">${usd(bd.costUsd)}</span></div>
     <div class="kpi"><span class="kpi-l">Punto de equilibrio</span><span class="kpi-v num">+${pct(bd.breakeven, 2)}</span><span class="kpi-s">lo que debe subir para recuperar costos</span></div>
-    <div class="kpi"><span class="kpi-l">Costo de entrar y salir</span><span class="kpi-v num">${pct(bd.roundTripPct, 2)}</span><span class="kpi-s">incluye volver a pesos al vender</span></div>
+    <div class="kpi"><span class="kpi-l">Costo de entrar y salir</span><span class="kpi-v num">${pct(bd.roundTripPct, 2)}</span><span class="kpi-s">incluye vender y volver a pesos</span></div>
   </div>`;
 }
 export function ordersTable(orders, fx) {
@@ -78,7 +78,7 @@ export function horizon(R, extra = {}) {
 
 // ------------------------------------------------------------------ apps (brókers)
 export const BROKER_INFO = {
-  trii: { tag: "Colombiana · Superfinanciera", pros: ["La vigila la Superintendencia Financiera de Colombia (opera con Acciones & Valores)", "Depósito en pesos por PSE, sin giro internacional", "Comisión de 0,2 % por compra y sin cobro fijo: eficiente con montos pequeños"], cons: ["No publica cuánto cobra por pasar pesos a dólares (aquí se asume ~1 %)", "Confirma que tenga BRK-B y que permita comprar fracciones por monto"], note: "No contrates triiPro (~$349.000 al año): con montos pequeños no se recupera." },
+  trii: { tag: "Colombiana · Superfinanciera", pros: ["La vigila la Superintendencia Financiera de Colombia (opera con Acciones & Valores)", "Depósito en pesos por PSE gratis (mínimo $1.000) y retiro gratis si ya operaste", "0,2 % por compra y 0,2 % por venta, sin cobro fijo: eficiente con montos pequeños"], cons: ["No publica cuánto cobra por pasar pesos a dólares (aquí se asume ~1 %)", "Al volver de dólares a pesos puede aplicar el 4x1000 (aquí se incluye 0,4 %)", "Cobra 1 % de cada dividendo (BRK-B no paga dividendos)"], note: "No contrates triiPro: solo se paga con más de ~$14 millones operados al mes en acciones de EE. UU. Con $120.000 al mes ahorrarías unos $240." },
   xtb: { tag: "Menor costo publicado", pros: ["0 % de comisión en acciones reales (hasta €100.000 al mes)", "0,5 % por cambio de moneda", "Fracciones de acción"], cons: ["Para Colombia opera XTB International, regulada en Belice: menor protección", "Ofrece CFD (productos apalancados). No los uses: compra solo acciones reales", "Depositar con SafetyPay/PSE puede costar ~1,5 % (tarjeta o giro: gratis)"], note: "" },
   hapi: { tag: "Cuenta en EE. UU. · SIPC", pros: ["Regulada en EE. UU. (SEC/FINRA) con protección SIPC", "Fracciones de acción", "App en español con depósito desde Colombia"], cons: ["Depósito por PSE: 0,45 % con mínimo ~US$2. Con montos pequeños pesa mucho", "US$0,15 por cada compra de fracción y US$4,99 por retiro", "US$1,99 al mes si tienes menos de US$1.000 y 60 días sin movimientos"], note: "" },
   ibkr: { tag: "Mayor solidez", pros: ["De los brókers más grandes del mundo, regulado en EE. UU. con SIPC", "Comisiones por orden muy bajas", "Acceso a casi todos los mercados"], cons: ["Solo recibe giro internacional: ~US$25 por giro + 1–2 % de cambio del banco", "Conviene solo si transfieres varios miles de dólares por vez"], note: "" },
