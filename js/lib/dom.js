@@ -15,6 +15,26 @@ export function setHTML(el, html) {
   return el;
 }
 export function applyDynamicStyles(root) {
+  // Tablas: cada celda recibe la etiqueta de su columna; las anchas se apilan como tarjetas en celular.
+  for (const t of root.querySelectorAll("table.tbl")) {
+    const heads = [...t.querySelectorAll("thead th")].map(th => th.textContent.trim());
+    if (heads.length > 4 || t.querySelector("tbody input")) t.classList.add("stack");
+    for (const tr of t.querySelectorAll("tbody tr, tfoot tr")) {
+      const foot = !!tr.closest("tfoot");
+      let col = 0;
+      for (const [i, c] of [...tr.children].entries()) {
+        if (!c.hasAttribute("data-label")) c.setAttribute("data-label", foot && i === 0 ? "" : heads[col] || "");
+        col += c.colSpan || 1;
+      }
+    }
+  }
+  // Si aun así una tabla no cabe, también se apila (el CSS solo lo aplica en pantallas angostas).
+  requestAnimationFrame(() => {
+    for (const t of root.querySelectorAll("table.tbl:not(.stack)")) {
+      const w = t.parentElement;
+      if (w && w.scrollWidth > w.clientWidth + 1) t.classList.add("stack");
+    }
+  });
   for (const n of root.querySelectorAll("[data-w],[data-left],[data-p]")) {
     if (n.dataset.w != null) n.style.width = `${clampPct(n.dataset.w)}%`;
     if (n.dataset.left != null) n.style.left = `${clampPct(n.dataset.left)}%`;

@@ -1,6 +1,6 @@
 // Service worker de Compuesto: la app abre sin internet.
 // Estrategia: primero la red (siempre la versión más nueva); sin conexión, la última copia guardada.
-const CACHE = "compuesto-v1";
+const CACHE = "compuesto-v2";
 const SHELL = [
   "./", "index.html", "css/app.css", "manifest.webmanifest", "icons/icon-192.png",
   "vendor/chart.umd.min.js", "js/sim.js", "js/app.js",
@@ -9,6 +9,7 @@ const SHELL = [
   "js/views/preparacion.js", "js/views/estres.js", "js/views/berkshire.js", "js/views/bitacora.js", "js/views/aprende.js", "js/views/mas.js",
   "data/portfolio.json",
 ];
+const DATA = ["data/portfolio.json", "data/quotes.json"];
 self.addEventListener("install", e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
@@ -16,7 +17,7 @@ self.addEventListener("activate", e => {
 self.addEventListener("fetch", e => {
   const url = new URL(e.request.url);
   if (e.request.method !== "GET" || url.origin !== location.origin) return;
-  const key = url.pathname.endsWith("data/portfolio.json") ? "data/portfolio.json" : e.request;
+  const key = DATA.find(d => url.pathname.endsWith(d)) || e.request;
   e.respondWith(fetch(e.request).then(r => {
     if (r.ok) { const copy = r.clone(); caches.open(CACHE).then(c => c.put(key, copy)); }
     return r;

@@ -43,6 +43,12 @@ jobs:
           if git diff --cached --quiet; then echo "Sin cambios"; exit 0; fi
           git commit -m "data: actualización automática $(date -u +%F)"
           git push
+      - name: Cotizaciones intradía (no se guardan en el repositorio)
+        continue-on-error: true
+        timeout-minutes: 3
+        env:
+          TIINGO_API_KEY: ${{ secrets.TIINGO_API_KEY }}
+        run: python scripts/update_quotes.py
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "20"

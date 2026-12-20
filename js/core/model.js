@@ -28,7 +28,7 @@ export const STRATEGIES = {
   all: { name: "Portafolio completo", short: "Completo", desc: "Réplica de todas las posiciones. Muchas órdenes pequeñas: solo para montos grandes." },
 };
 
-export const state = { data: null, plan: null, prefs: store.prefs(), rev: 0 };
+export const state = { data: null, quotes: null, plan: null, prefs: store.prefs(), rev: 0 };
 
 // ------------------------------------------------------------------ plan
 export function sanitizePlan(o) {
@@ -88,7 +88,21 @@ export const NAMES = { AAPL: "Apple", AXP: "American Express", KO: "Coca-Cola", 
 const titleCase = s => String(s || "").toLowerCase().replace(/\b([a-záéíóúñ])/g, c => c.toUpperCase()).replace(/\b(Inc|Corp|Co|Ltd|Plc|Spa|Del|New|Com|Cl [abc])\b\.?/gi, "").replace(/\s+/g, " ").trim();
 export const nameOf = (ticker, issuer) => NAMES[ticker] || titleCase(issuer || ticker);
 
+/** Cotización intradía si es más reciente que el cierre diario; si no, null. */
+export function quoteOf(t) {
+  const q = state.quotes, d = state.data;
+  if (!q?.quotes?.[t] || !d) return null;
+  return new Date(q.updated_at) > new Date(d.updated_at) ? q.quotes[t] : null;
+}
+/** Estado de los precios: en vivo (intradía) o cierre diario. */
+export function priceStatus() {
+  const q = state.quotes, d = state.data;
+  const live = !!q && new Date(q.updated_at) > new Date(d.updated_at);
+  const at = new Date(live ? q.updated_at : d.updated_at);
+  return { live, at, fresh: live && (Date.now() - at) / 6e4 < 45, source: live ? q.source : "cierre diario" };
+}
 export function priceOf(t) {
+  const lq = quoteOf(t); if (lq) return lq.price;
   const d = state.data; if (!d) return null;
   const h = d.holdings.find(x => x.ticker === t && x.market);
   if (h) return h.market.price;
@@ -169,6 +183,13 @@ export function compute() {
   return cache.R;
 }
 export const invalidate = () => { state.rev++; };
+
+/** Variación del día de lo que tienes, con cotizaciones intradía (null si no hay). */
+export function dayChange(rows) {
+  let usdNow = 0, usdPrev = 0, n = 0;
+  for (const r of rows) { const q = quoteOf(r.ticker); if (q?.prev) { usdNow += r.shares * q.price; usdPrev += r.shares * q.prev; n++; } }
+  return n ? { usd: usdNow - usdPrev, pct: usdPrev ? usdNow / usdPrev - 1 : 0 } : null;
+}
 
 // ------------------------------------------------------------------ portafolio real
 export function portfolio() {

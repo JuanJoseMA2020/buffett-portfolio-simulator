@@ -4,7 +4,7 @@ import { esc, money, usd, pct, spct, signed, tone, fmtLong, fmtMonth, fmtDate, s
 import { setHTML, kpi, icon, $ } from "../lib/dom.js";
 import { lineChart, chartTable } from "../lib/charts.js";
 import { store } from "../lib/store.js";
-import { M, cur, every, alertBox, isDismissed, dismiss, quotePurchase, horizon } from "./shared.js";
+import { M, cur, liveBar, every, alertBox, isDismissed, dismiss, quotePurchase, horizon } from "./shared.js";
 
 let units = "nominal", showTable = false;
 
@@ -30,6 +30,7 @@ function alerts(R, pf) {
 
 export function mount(el) {
   el.innerHTML = `<div class="alerts" id="rs-alerts"></div>
+    <div id="rs-live"></div>
     <div class="kpis" id="rs-kpis"></div>
     <div class="grid g-main">
       <article class="card">
@@ -72,6 +73,7 @@ export function render() {
     kpi("Aporte mensual", M(monthlyLocal()), `${esc(STRATEGIES[state.plan.strategy].short)} · ${esc(p.broker.name)} · ${every(state.plan.everyMonths)}`),
     kpi("Primera compra", esc(fmtMonth(monthDate(1))), nextPurchases(1)[0] ? `programada el ${esc(fmtDate(nextPurchases(1)[0]))}` : ""),
   ];
+  setHTML("#rs-live", hasPf ? liveBar(v.rows) : "");
   setHTML("#rs-kpis", k.join(""));
 
   // proyección

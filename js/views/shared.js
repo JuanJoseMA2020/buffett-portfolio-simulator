@@ -1,11 +1,20 @@
 // Componentes compartidos entre vistas.
-import { state, Sim, monthlyLocal, ranking, planMonths, monthDate, monthYM, planWithdrawals, nextPurchases, STRATEGIES, offHigh } from "../core/model.js";
+import { state, Sim, priceStatus, dayChange, monthlyLocal, ranking, planMonths, monthDate, monthYM, planWithdrawals, nextPurchases, STRATEGIES, offHigh } from "../core/model.js";
 import { esc, money, usd, pct, num, fmtMonth, fmtDate } from "../lib/format.js";
 import { icon } from "../lib/dom.js";
 import { purchaseBreakdown } from "../lib/finance.js";
 import { store } from "../lib/store.js";
 
 export const cur = () => state.plan.currency;
+
+/** Barra de estado de precios: en vivo (intradía) o cierre diario, y variación del día de lo que tienes. */
+export function liveBar(rows = []) {
+  const st = priceStatus(), dc = dayChange(rows), fx = state.plan.currency === "USD" ? 1 : (state.plan.fx0 || state.data.fx?.rates?.[state.plan.currency] || 1);
+  const t = st.at.toLocaleString("es-CO", st.live ? { hour: "numeric", minute: "2-digit" } : { day: "numeric", month: "short" });
+  return `<div class="livebar" role="status"><span class="live ${st.fresh ? "on" : ""}"><i aria-hidden="true"></i>${st.live ? (st.fresh ? "En vivo" : "Último precio") : "Cierre"} · ${esc(st.live ? `hoy ${t}` : t)}</span>
+    ${dc ? `<span>Hoy: <b class="num ${dc.usd > 0 ? "pos" : dc.usd < 0 ? "neg" : ""}">${dc.usd > 0 ? "+" : dc.usd < 0 ? "−" : ""}${M(Math.abs(dc.usd) * fx)} (${dc.pct > 0 ? "+" : dc.pct < 0 ? "−" : ""}${pct(Math.abs(dc.pct), 2)})</b></span>` : ""}
+    <small class="muted">${st.live ? "Precios intradía (IEX) cada ~20 min con la bolsa abierta. Pueden diferir unos centavos de tu app." : "Se actualiza en horario de bolsa de Nueva York."}</small></div>`;
+}
 export const M = v => money(v, cur());
 export const every = k => (k === 1 ? "cada mes" : `cada ${k} meses`);
 
@@ -56,7 +65,7 @@ export function ordersTable(orders, fx) {
 export function horizon(R, extra = {}) {
   const months = R.det.months, evs = R.det.wdEvents;
   const ticks = [];
-  for (let y = 0; y <= state.plan.years; y++) ticks.push(`<span class="hz-tick" data-left="${(y * 12 / months * 100).toFixed(2)}"><i></i><small>${y === 0 ? fmtMonth(monthDate(1)) : `Año ${y}`}</small></span>`);
+  for (let y = 0; y <= state.plan.years; y++) ticks.push(`<span class="hz-tick${y === 0 ? " first" : y === state.plan.years ? " last" : ""}" data-left="${(y * 12 / months * 100).toFixed(2)}"><i></i><small>${y === 0 ? fmtMonth(monthDate(1)) : `Año ${y}`}</small></span>`);
   const pins = evs.map((e, i) => `<span class="hz-pin ${e.short ? "bad" : ""}" data-left="${(e.t / months * 100).toFixed(2)}" title="Retiro ${i + 1}: ${esc(fmtMonth(monthDate(e.t)))}"><b>${i + 1}</b></span>`);
   if (extra.goalT && extra.goalT <= months) pins.push(`<span class="hz-pin goal" data-left="${(extra.goalT / months * 100).toFixed(2)}" title="Meta"><b>Meta</b></span>`);
   const nowYM = new Date().toISOString().slice(0, 7);

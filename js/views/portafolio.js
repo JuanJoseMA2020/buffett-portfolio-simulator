@@ -6,12 +6,13 @@ import { setHTML, kpi, icon, $, $$, toast, download } from "../lib/dom.js";
 import { lineChart, chartTable } from "../lib/charts.js";
 import { buildLots, valuation } from "../lib/finance.js";
 import { store, uid, sanitizeTx } from "../lib/store.js";
-import { M, cur } from "./shared.js";
+import { M, cur, liveBar } from "./shared.js";
 
 let showTable = false;
 
 export function mount(el) {
-  el.innerHTML = `<div class="kpis" id="pf-kpis"></div>
+  el.innerHTML = `<div id="pf-live"></div>
+    <div class="kpis" id="pf-kpis"></div>
     <div class="grid g2"><article class="card" id="pf-source"></article><article class="card" id="pf-bench"></article></div>
     <article class="card"><div class="card-h"><div><h2>Evolución</h2><p>Valor de tu portafolio frente a lo invertido y a la misma plata en el S&P 500, en dólares, con cierres mensuales.</p></div><button type="button" class="btn sm ghost" id="pf-tbl">Ver tabla</button></div>
       <div class="chart"><canvas id="ch-hist" aria-label="Evolución del portafolio"></canvas></div><div class="chart-tbl" id="pf-hist-tbl" hidden></div><div id="pf-hist-empty"></div></article>
@@ -80,6 +81,7 @@ export function render() {
   const pf = portfolio(), v = pf.val, fx = pf.fx;
   const has = v.rows.length > 0;
   const pl = pf.perfLocal, pu = pf.perfUsd;
+  setHTML("#pf-live", has ? liveBar(v.rows) : "");
   setHTML("#pf-kpis", [
     kpi("Valor hoy", M(v.valueLocal), usd(v.valueUsd), "hero"),
     kpi("Costo de lo que tienes", M(v.costLocal), `${pf.tx.length} movimientos · comisiones ${usd(pf.fees)}`),

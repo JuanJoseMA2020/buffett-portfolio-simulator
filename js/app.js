@@ -63,6 +63,29 @@ function dataStatus() {
   $("#data-status").innerHTML = `<span class="dot ${age > 4 ? "warn" : "ok"}" aria-hidden="true"></span>Precios al ${esc(u.toLocaleDateString("es-CO", { day: "numeric", month: "short" }))} · 13F al ${esc(d.filing.report_date)}`;
 }
 
+// ---------------------------------------------------------------- precios intradía
+const LIVE_VIEWS = new Set(["resumen", "portafolio"]);
+async function loadQuotes() {
+  try {
+    const r = await fetch(`data/quotes.json?t=${Date.now()}`, { cache: "no-store" });
+    if (!r.ok) return false;
+    const q = await r.json();
+    if (!q || typeof q.quotes !== "object" || !q.updated_at || q.updated_at === state.quotes?.updated_at) return false;
+    state.quotes = q;
+    return true;
+  } catch { return false; }
+}
+function startLivePolling() {
+  setInterval(async () => {
+    if (document.hidden) return;
+    if (!(await loadQuotes())) return;
+    invalidate();
+    const typing = document.activeElement?.closest?.("main input, main select, main textarea");
+    if (LIVE_VIEWS.has(current) && !typing) route();
+  }, 60_000);
+  document.addEventListener("visibilitychange", async () => { if (!document.hidden && (await loadQuotes()) && LIVE_VIEWS.has(current)) { invalidate(); route(); } });
+}
+
 async function boot() {
   migrate();
   applyPrefs();
@@ -80,6 +103,7 @@ async function boot() {
     $("#data-status").textContent = "Sin datos";
     return;
   }
+  await loadQuotes();
   state.plan = sanitizePlan(store.plan() || {});
   store.savePlan(state.plan);
   invalidate();
@@ -92,6 +116,7 @@ async function boot() {
     invalidate(); route();
   });
   route();
+  startLivePolling();
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 }
 

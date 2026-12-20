@@ -1,6 +1,6 @@
 // Plan: aporte, estrategia, app, frecuencia, meta, retiros planeados y proyección detallada.
 import { state, setPlan, compute, DEFAULT_PLAN, NUMERIC, STRATEGIES, isFixed, monthlyLocal, rateFor, planMonths, monthDate, assetsFor, Sim } from "../core/model.js";
-import { esc, usd, pct, num, fmtMonth, ymOf, durationText, signed, tone } from "../lib/format.js";
+import { esc, usd, pct, num, fmtMonth, ymOf, durationText, signed, tone, shortMoney } from "../lib/format.js";
 import { setHTML, icon, $, $$, toast } from "../lib/dom.js";
 import { uid } from "../lib/store.js";
 import { M, cur, every, brokerCards, horizon } from "./shared.js";
@@ -190,6 +190,8 @@ function renderDynamic() {
   const tot = items.reduce((s, x) => s + x[1], 0);
   const altKey = P.strategy === "brk" ? "top5" : "brk", altAssets = assetsFor(altKey, p), alt = altAssets.length ? Sim.simulate(altAssets, p) : null;
   const swr = det.afterTax * 0.04 / 12;
+  // En pantallas angostas la tabla usa cifras compactas para que quepa sin desplazarse.
+  const YM = matchMedia("(max-width: 560px)").matches ? v => `$ ${shortMoney(v)}` : M;
   $("#pl-proj-sub").textContent = `${STRATEGIES[P.strategy].name} · ${p.broker.name} · ${every(P.everyMonths)} · ${fmtMonth(monthDate(1))} a ${fmtMonth(monthDate(planMonths()))}`;
   setHTML("#pl-proj", `<div class="kpis">
       <div class="kpi hero"><span class="kpi-l">Valor estimado al final</span><span class="kpi-v num">${M(det.afterTax)}</span><span class="kpi-s">≈ ${M(det.afterTaxReal)} en pesos de hoy</span></div>
@@ -200,7 +202,7 @@ function renderDynamic() {
       <div><h3>Costos e impuestos en todo el plan</h3><div class="rows">${items.map(([k, v]) => `<div class="row"><span>${k}</span><span class="v num">${M(v)}</span></div>`).join("")}
         <div class="row total"><span>Total</span><span class="v num">${M(tot)} <small>${pct(tot / (det.contributed || 1), 1)} de lo que aportas</small></span></div></div></div>
       <div><h3>Año por año</h3><div class="tbl-wrap"><table class="tbl"><thead><tr><th scope="col">Año</th><th scope="col" class="r">Aportado</th><th scope="col" class="r">Valor neto</th><th scope="col" class="r">En pesos de hoy</th></tr></thead>
-        <tbody>${det.yearly.filter(r => r.year > 0).map(r => `<tr><td>${num(r.year, 1)}</td><td class="r num">${M(r.contribLocal)}</td><td class="r num">${M(r.afterTaxLocal)}</td><td class="r num">${M(r.realLocal)}</td></tr>`).join("")}</tbody></table></div></div>
+        <tbody>${det.yearly.filter(r => r.year > 0).map(r => `<tr><td>${num(r.year, 1)}</td><td class="r num">${YM(r.contribLocal)}</td><td class="r num">${YM(r.afterTaxLocal)}</td><td class="r num">${YM(r.realLocal)}</td></tr>`).join("")}</tbody></table></div></div>
     </div>
     ${alt ? `<h3>Comparación de estrategia</h3><div class="rows">
       <div class="row"><span>${esc(STRATEGIES[P.strategy].name)} (tu plan)</span><span class="v num">${M(det.afterTax)}</span></div>
