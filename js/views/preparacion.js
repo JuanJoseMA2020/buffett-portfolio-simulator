@@ -111,7 +111,7 @@ const monthsBetween = (a, b) => (b.getFullYear() - a.getFullYear()) * 12 + b.get
 function renderMine() {
   const P = store.myplan(), box = $("#pp-mine");
   if (!P) {
-    setHTML(box, `<article class="card"><div class="empty">${icon("lock")}<p><b>Tu plan aún no está en este dispositivo</b>Ábrelo con tu enlace personal: se carga solo y no tienes que llenar nada. Tus datos no se publican en la página.</p></div></article>`);
+    setHTML(box, `<article class="card"><div class="empty">${icon("lock")}<p><b>No se pudo cargar tu plan</b>Revisa tu conexión y recarga la página.</p></div></article>`);
     return;
   }
   const today = new Date(), nowYM = ymOf(today), S = P.series;
@@ -147,8 +147,7 @@ function renderMine() {
       <div class="tbl-wrap"><table class="tbl"><thead><tr><th scope="col">Deuda</th><th scope="col" class="r">Saldo inicial</th><th scope="col">Tasa</th><th scope="col" class="r">Al año (E.A.)</th><th scope="col" class="r">Pagada</th></tr></thead>
       <tbody>${P.debts.map(d => `<tr><td>${esc(d[0])}</td><td class="r num">${C(d[4])}</td><td>${esc(d[1])}</td><td class="r num">${pct(d[2], 1)}</td><td class="r">${d[3] ? `${d[3] <= today.toISOString().slice(0, 10) ? `<span class="badge pos">${icon("check")} ${esc(fmtD(d[3]))}</span>` : esc(fmtD(d[3]))}` : "—"}</td></tr>`).join("")}</tbody></table></div></article>
     ${P.risks.length ? `<article class="card"><div class="card-h"><div><h2>Qué puede mover la fecha</h2></div></div><ul class="plain">${P.risks.map(r => `<li>${icon("alert")} ${esc(r)}</li>`).join("")}</ul>
-      <p class="note">Si cambia tu plan, pídeme un enlace nuevo y ábrelo: reemplaza este.</p>
-      <div class="actions"><button type="button" class="btn sm danger" id="pp-mine-del">Quitar mi plan de este dispositivo</button></div></article>` : ""}`);
+      <p class="note">Si cambia tu plan (bono, primas, deudas), pídeme actualizarlo y aquí se ve solo.</p></article>` : ""}`);
 
   const labels = S.map(r => fmtMonth(ymDate(r[0])));
   const cols = [{ label: "Deuda total", data: S.map(r => r[1]), color: "s2" }, { label: "Fondo de emergencias", data: S.map(r => r[2]), color: "s1" }, { label: "Fondo de vivienda", data: S.map(r => r[3]), color: "s3", dash: true }];
@@ -157,8 +156,6 @@ function renderMine() {
   else lineChart("ch-mine", labels, cols, C, v => shortMoney(v));
 
   $("#pp-mine-tbl").onclick = () => { mineTable = !mineTable; renderMine(); };
-  const del = $("#pp-mine-del");
-  if (del) del.onclick = () => { if (confirm("¿Quitar tu plan de este dispositivo? Podrás cargarlo otra vez con tu enlace.")) { localStorage.removeItem("cp.myplan.v1"); renderMine(); } };
 }
 
 function compute() {

@@ -452,3 +452,6 @@ body.private .num, body.private .kpi-v, body.private .big, body.private .hz-pin 
 .broker > *, .broker .rows { min-width: 0; max-width: 100%; }
 @media (max-width: 380px) { .kpi-v { font-size: 16px; } .kpi { padding: 12px; } }
 .kpi-v > span { overflow-wrap: anywhere; }
+
+/* Filas con texto largo a la derecha: el valor puede partirse en varias líneas. */
+.row > .v.wrap { white-space: normal; overflow-wrap: anywhere; flex: 0 1 auto; max-width: 62%; }

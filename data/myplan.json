@@ -1,0 +1,252 @@
+{
+ "v": 1,
+ "asOf": "2026-12-19",
+ "start": "2028-07",
+ "review": "2029-03",
+ "monthly": 120000,
+ "paraTi": 1946879,
+ "fund3": 9700000,
+ "fund6": 20000000,
+ "interest": 3300000,
+ "debtStart": 53455973,
+ "series": [
+  [
+   "2026-12",
+   46398578,
+   0,
+   0
+  ],
+  [
+   "2027-01",
+   44830408,
+   100000,
+   0
+  ],
+  [
+   "2027-02",
+   43738105,
+   200701,
+   0
+  ],
+  [
+   "2027-03",
+   28589134,
+   302109,
+   0
+  ],
+  [
+   "2027-04",
+   27274778,
+   404228,
+   0
+  ],
+  [
+   "2027-05",
+   25949446,
+   507064,
+   0
+  ],
+  [
+   "2027-06",
+   16740609,
+   610621,
+   0
+  ],
+  [
+   "2027-07",
+   15543226,
+   714904,
+   0
+  ],
+  [
+   "2027-08",
+   14544517,
+   819919,
+   0
+  ],
+  [
+   "2027-09",
+   13537468,
+   925670,
+   0
+  ],
+  [
+   "2027-10",
+   12522010,
+   1032164,
+   0
+  ],
+  [
+   "2027-11",
+   11498072,
+   1139404,
+   0
+  ],
+  [
+   "2027-12",
+   2511551,
+   1247396,
+   0
+  ],
+  [
+   "2028-01",
+   259871,
+   1356146,
+   0
+  ],
+  [
+   "2028-02",
+   0,
+   1465659,
+   0
+  ],
+  [
+   "2028-03",
+   0,
+   7112860,
+   6227776
+  ],
+  [
+   "2028-04",
+   0,
+   8134674,
+   6227776
+  ],
+  [
+   "2028-05",
+   0,
+   9163656,
+   6227776
+  ],
+  [
+   "2028-06",
+   0,
+   10185463,
+   11006791
+  ],
+  [
+   "2028-07",
+   0,
+   11228830,
+   11006791
+  ],
+  [
+   "2028-08",
+   0,
+   12279516,
+   11006791
+  ],
+  [
+   "2028-09",
+   0,
+   13337572,
+   11006791
+  ],
+  [
+   "2028-10",
+   0,
+   14403050,
+   11006791
+  ],
+  [
+   "2028-11",
+   0,
+   15476002,
+   11006791
+  ],
+  [
+   "2028-12",
+   0,
+   16542088,
+   17385806
+  ]
+ ],
+ "debts": [
+  [
+   "Tarjeta de crédito",
+   "2,1003 % mensual",
+   0.2833,
+   "2027-03-30",
+   3000000
+  ],
+  [
+   "Crédito 2 (unifica variable)",
+   "16,2 %",
+   0.162,
+   "2027-03-30",
+   9406286
+  ],
+  [
+   "Crédito 3 (libre inversión)",
+   "13,2 %",
+   0.132,
+   "2027-01-14",
+   7430018
+  ],
+  [
+   "Crédito 1 (unifica fija)",
+   "10 % N.A.",
+   0.1047,
+   "2028-02-15",
+   33619669
+  ]
+ ],
+ "steps": [
+  [
+   "2026-12-30",
+   "Abono grande al Crédito 3",
+   "6.100.679 entre tu prima y el aporte de tu pareja."
+  ],
+  [
+   "2027-01-14",
+   "Crédito 3 pagado",
+   "Con los intereses de cesantías (~686.000, estimado) y ~84.619 de la nómina del 15 de enero."
+  ],
+  [
+   "2027-03-30",
+   "Tarjeta y Crédito 2 pagados",
+   "Con el bono de marzo (supuesto: 37,5 M en total). También abonas 3,19 M al Crédito 1 y guardas un colchón de 1 M."
+  ],
+  [
+   "2027-06-30",
+   "Prima de junio al Crédito 1",
+   "Abono de 7.660.448."
+  ],
+  [
+   "2027-12-30",
+   "Prima de diciembre al Crédito 1",
+   "Abono de 7.742.043. Quedan ~2,5 M."
+  ],
+  [
+   "2028-02-15",
+   "Sin deudas",
+   "El 30 de enero pagas con el colchón de 1 M y el 15 de febrero sale la última cuota."
+  ],
+  [
+   "2028-03-01",
+   "Empieza tu regla 50/30/20",
+   "Subes el Mutuo a 163.000 por quincena y te retiras de FEBANC."
+  ],
+  [
+   "2028-06-30",
+   "Fondo de emergencias de 3 meses completo",
+   "Fiducuenta ≈ 10,2 M frente a la meta de ≈ 9,7 M, gracias a la prima de junio."
+  ],
+  [
+   "2028-07-16",
+   "Primera compra: 120.000",
+   "El día después de la nómina del 15. Prográmala para no depender de la fuerza de voluntad."
+  ],
+  [
+   "2029-03-31",
+   "Revisar el plan",
+   "Con el bono 2029: fondo de 6 meses (~20 M), decisión del apartamento y si subes el aporte."
+  ]
+ ],
+ "risks": [
+  "El bono de marzo 2027 es un supuesto (37,5 M). Si llega menos, salir de deudas se corre, y con eso la fecha de inicio.",
+  "Si usas el colchón de 1 M en una emergencia, el Crédito 1 termina un poco después.",
+  "Si salen del proyecto del apartamento, esa plata va a un ahorro seguro (CDT o cuenta), no a acciones.",
+  "Revisa la política de inversiones personales de tu empleador antes de la primera compra."
+ ]
+}

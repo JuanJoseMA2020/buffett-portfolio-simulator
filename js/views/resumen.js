@@ -1,12 +1,35 @@
 // Resumen: estado del portafolio, proyección del plan, próxima compra y avisos.
 import { state, compute, portfolio, discipline, monthlyLocal, nextPurchases, monthDate, planMonths, STRATEGIES, Sim } from "../core/model.js";
-import { esc, money, usd, pct, spct, signed, tone, fmtLong, fmtMonth, fmtDate, shortMoney, durationText } from "../lib/format.js";
+import { esc, money, usd, pct, spct, signed, tone, fmtLong, fmtMonth, fmtDate, shortMoney, durationText, ymOf } from "../lib/format.js";
 import { setHTML, kpi, icon, $ } from "../lib/dom.js";
 import { lineChart, chartTable } from "../lib/charts.js";
 import { store } from "../lib/store.js";
 import { M, cur, liveBar, every, alertBox, isDismissed, dismiss, quotePurchase, horizon } from "./shared.js";
 
 let units = "nominal", showTable = false;
+
+// Tu plan de deudas en una tarjeta: cuándo empiezas, cuánto debes hoy según el plan y qué sigue.
+function mineCard() {
+  const P = store.myplan();
+  if (!P) return "";
+  const today = new Date(), nowYM = ymOf(today), iso = today.toISOString().slice(0, 10);
+  const cur = [...P.series].reverse().find(r => r[0] <= nowYM) || P.series[0];
+  const start = new Date(`${P.start}-15T00:00:00`);
+  const left = (start.getFullYear() - today.getFullYear()) * 12 + start.getMonth() - today.getMonth();
+  const prog = P.debtStart ? Math.max(0, P.debtStart - cur[1]) / P.debtStart : 0;
+  const next = P.steps.find(x => x[0] > iso);
+  const C = v => money(v, "COP");
+  const fmtD = d => new Date(`${d}T00:00:00`).toLocaleDateString("es-CO", { day: "numeric", month: "short", year: "numeric" });
+  return `<article class="card"><div class="card-h"><div><h2>Tu camino a invertir</h2><p>Según tu plan de deudas.</p></div><span class="badge info">${icon("cal")} ${esc(fmtMonth(start))}</span></div>
+    <div class="rows">
+      <div class="row"><span>Empiezas a invertir</span><span class="v wrap">${esc(fmtMonth(start))}${left > 0 ? ` · faltan ${esc(durationText(left))}` : ""}</span></div>
+      <div class="row"><span>Deuda a fin de ${esc(fmtMonth(new Date(`${cur[0]}-15T00:00:00`)))}</span><span class="v num">${C(cur[1])}</span></div>
+      ${next ? `<div class="row"><span>Lo que sigue</span><span class="v wrap">${esc(next[1])} · ${esc(fmtD(next[0]))}</span></div>` : ""}
+    </div>
+    <div class="meter pos" aria-label="Deuda pagada"><i data-w="${(prog * 100).toFixed(1)}"></i></div>
+    <p class="muted">Llevas pagado ${pct(prog)} de ${C(P.debtStart)}.</p>
+    <div class="actions"><a class="btn primary" href="#preparacion">Ver mi plan completo</a></div></article>`;
+}
 
 function alerts(R, pf) {
   const out = [], d = state.data, f = d.filing, seen = store.seen();
@@ -30,6 +53,7 @@ function alerts(R, pf) {
 
 export function mount(el) {
   el.innerHTML = `<div class="alerts" id="rs-alerts"></div>
+    <div id="rs-mine"></div>
     <div id="rs-live"></div>
     <div class="kpis" id="rs-kpis"></div>
     <div class="grid g-main">
@@ -60,6 +84,7 @@ export function render() {
   const R = compute(); if (!R) return;
   const { det, mc, p } = R, pf = portfolio(), fx = p.fx0, last = mc.bands.at(-1);
   setHTML("#rs-alerts", alerts(R, pf).map(alertBox).join(""));
+  setHTML("#rs-mine", mineCard());
 
   // cifras clave
   const v = pf.val, hasPf = v.rows.length > 0;
@@ -112,7 +137,7 @@ export function render() {
   if (!D.due.length && !pf.tx.length) {
     setHTML("#rs-track", `<div class="card-h"><h2>Seguimiento</h2><span class="badge">Plan programado</span></div>
       <p>Tu primera compra está programada para <b>${esc(fmtMonth(monthDate(1)))}</b>${months > 0 ? `, en ${durationText(months)}` : ""}.</p>
-      <p class="muted">Antes de esa fecha: termina de pagar tus deudas y completa tu fondo de emergencia. <a href="#preparacion">Ver punto de partida</a></p>`);
+      <p class="muted">Antes de esa fecha: termina de pagar tus deudas y completa tu fondo de emergencia. <a href="#preparacion">Ver mi plan de deudas</a></p>`);
   } else {
     const dueCount = D.due.length - (D.grace ? 1 : 0);
     const expected = state.plan.initial + monthlyLocal() * state.plan.everyMonths * dueCount;

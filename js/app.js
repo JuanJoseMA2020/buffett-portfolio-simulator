@@ -14,6 +14,7 @@ import * as berkshire from "./views/berkshire.js";
 import * as bitacora from "./views/bitacora.js";
 import * as aprende from "./views/aprende.js";
 import * as mas from "./views/mas.js";
+import { APP_VERSION } from "./views/shared.js";
 
 const VIEWS = { resumen, operar, portafolio, plan, preparacion, estres, berkshire, bitacora, aprende, mas };
 const SECONDARY = new Set(["preparacion", "estres", "berkshire", "bitacora", "aprende"]);
@@ -60,7 +61,7 @@ function route() {
 
 function dataStatus() {
   const d = state.data, u = new Date(d.updated_at), age = (Date.now() - u) / 864e5;
-  $("#data-status").innerHTML = `<span class="dot ${age > 4 ? "warn" : "ok"}" aria-hidden="true"></span>Precios al ${esc(u.toLocaleDateString("es-CO", { day: "numeric", month: "short" }))} · 13F al ${esc(d.filing.report_date)}`;
+  $("#data-status").innerHTML = `<span class="dot ${age > 4 ? "warn" : "ok"}" aria-hidden="true"></span>Precios al ${esc(u.toLocaleDateString("es-CO", { day: "numeric", month: "short" }))} · 13F al ${esc(d.filing.report_date)} · v${APP_VERSION}`;
 }
 
 // ---------------------------------------------------------------- precios intradía
@@ -101,11 +102,38 @@ function importPlanFromLink() {
     store.saveMyPlan(mp);
     state.plan = sanitizePlan({ ...(store.plan() || {}), startMonth: mp.start, monthly: mp.monthly || 120000, contribMode: "fixed", payday: 15 });
     store.savePlan(state.plan);
-    setTimeout(() => toast("Tu plan quedó guardado solo en este dispositivo"), 400);
+    setTimeout(() => toast("Tu plan quedó cargado"), 400);
   } catch (err) {
     console.error(err);
     setTimeout(() => toast("El enlace del plan no es válido"), 400);
   }
+}
+
+// Tu plan publicado (data/myplan.json). Se aplica cuando cambia de versión; un enlace con ?plan= tiene prioridad.
+async function loadMyPlanFile() {
+  try {
+    const r = await fetch(`data/myplan.json?t=${Date.now()}`, { cache: "no-store" });
+    if (!r.ok) return;
+    const mp = sanitizeMyPlan(await r.json());
+    if (!mp) return;
+    const old = store.myplan();
+    if (old && old.asOf === mp.asOf && old.start === mp.start) return;
+    store.saveMyPlan(mp);
+    state.plan = sanitizePlan({ ...(store.plan() || {}), startMonth: mp.start, monthly: mp.monthly || 120000, contribMode: "fixed", payday: 15 });
+    store.savePlan(state.plan);
+  } catch (err) { console.error(err); }
+}
+
+// Service worker: si hay una versión nueva de la app, se activa y la página se recarga una sola vez.
+function registerSW() {
+  if (!("serviceWorker" in navigator) || location.protocol !== "https:") return;
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener("controllerchange", () => {
+    if (!hadController || reloaded) return;
+    reloaded = true; location.reload();
+  });
+  navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(reg => reg.update()).catch(() => {});
 }
 
 async function boot() {
@@ -128,6 +156,7 @@ async function boot() {
   await loadQuotes();
   state.plan = sanitizePlan(store.plan() || {});
   store.savePlan(state.plan);
+  if (!/[?&]plan=/.test(location.hash)) await loadMyPlanFile();
   importPlanFromLink();
   invalidate();
   dataStatus();
@@ -140,7 +169,7 @@ async function boot() {
   });
   route();
   startLivePolling();
-  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
+  registerSW();
 }
 
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot); else boot();

@@ -118,3 +118,6 @@ export function brokerCards(R, interactive) {
 /** Próximas fechas de compra en texto corto. */
 export const nextDatesText = n => nextPurchases(n).map(d => fmtDate(d)).join(" · ");
 export { planMonths, planWithdrawals };
+
+// Versión visible de la app: sirve para saber si el teléfono ya tiene la última.
+export const APP_VERSION = "2026.12.20";
