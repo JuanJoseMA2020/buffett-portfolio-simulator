@@ -3,6 +3,7 @@ import { state, setPlan, compute, DEFAULT_PLAN, NUMERIC, STRATEGIES, isFixed, mo
 import { esc, usd, pct, num, fmtMonth, ymOf, durationText, signed, tone, shortMoney } from "../lib/format.js";
 import { setHTML, icon, $, $$, toast } from "../lib/dom.js";
 import { uid } from "../lib/store.js";
+import { journey, syncPlanStart } from "../core/journey.js";
 import { M, cur, every, brokerCards, horizon } from "./shared.js";
 
 const field = (label, name, attrs = "", hint = "") => `<label class="field"><span>${label}</span><input name="${name}" ${attrs}>${hint ? `<span class="hint">${hint}</span>` : ""}</label>`;
@@ -19,7 +20,7 @@ export function mount(el) {
         <span data-mode="pct">${field(`Ingreso neto mensual (<span data-cur></span>)`, "income", `type="number" min="0" step="any" inputmode="decimal"`)}</span>
         <label class="field" data-mode="pct"><span>Porcentaje a invertir <span class="out" id="out-pct"></span></span><input name="savingsPct" type="range" min="1" max="50" step="1"></label>
         <label class="field"><span>Horizonte <span class="out" id="out-years"></span></span><input name="years" type="range" min="1" max="30" step="1"></label>
-        ${field("Primera compra", "startMonth", `type="month"`)}
+        ${field("Primera compra", "startMonth", `type="month"`, `<span id="pl-start-hint"></span>`)}
         ${field("Día de pago", "payday", `type="number" min="1" max="31" step="1" inputmode="numeric"`, "Compras el día siguiente")}
         ${field(`Monto inicial (<span data-cur></span>)`, "initial", `type="number" min="0" step="any" inputmode="decimal"`, "Opcional")}
         <label class="field">Moneda de tus ingresos<select name="currency" id="pl-currency"></select></label>
@@ -104,7 +105,7 @@ export function mount(el) {
     const del = e.target.closest("[data-del-wd]");
     if (del) { setPlan({ ...state.plan, withdrawals: state.plan.withdrawals.filter(w => w.id !== del.dataset.delWd) }); renderWdList(); renderDynamic(); }
     if (e.target.closest("#pl-reset") && confirm("¿Restablecer el plan a los valores iniciales? Tus movimientos no se borran.")) {
-      setPlan({ ...DEFAULT_PLAN, fx0: rateFor("COP") }); writeForm(); renderWdList(); renderDynamic(); toast("Plan restablecido");
+      setPlan({ ...DEFAULT_PLAN, fx0: rateFor("COP") }); syncPlanStart(); writeForm(); renderWdList(); renderDynamic(); toast("Plan restablecido");
     }
   });
   $("#wd-list", el).addEventListener("input", e => {
@@ -134,7 +135,7 @@ function writeForm() {
 function readForm() {
   const f = $("#plan-form"), next = { ...state.plan };
   for (const el of f.elements) {
-    if (!el.name || el.closest("#wd-list")) continue;
+    if (!el.name || el.disabled || el.closest("#wd-list")) continue;
     if (el.type === "radio") { if (el.checked) next[el.name] = NUMERIC.includes(el.name) ? +el.value : el.value; }
     else if (el.type === "checkbox") next[el.name] = el.checked;
     else next[el.name] = NUMERIC.includes(el.name) ? (parseFloat(el.value) || 0) : el.value;
@@ -149,6 +150,11 @@ function syncOuts() {
   $$("[data-cur]").forEach(s => { s.textContent = P.currency; });
   $$("#plan-form [data-mode]").forEach(el => { el.hidden = el.dataset.mode !== (isFixed() ? "fixed" : "pct"); });
   $$("#plan-form [data-custom]").forEach(el => { el.hidden = P.broker !== "custom"; });
+  // La fecha de inicio no se edita aquí: la decide tu plan de deudas (y se corre si un hito se atrasa).
+  const J = journey(), sm = $("#plan-form [name=startMonth]");
+  sm.disabled = J.has;
+  sm.value = P.startMonth;
+  $("#pl-start-hint").innerHTML = J.has ? `La fija tu <a href="#preparacion">plan de deudas</a>${J.delay ? ` (corrida ${J.delay} ${J.delay === 1 ? "mes" : "meses"} por un hito atrasado)` : ""}` : "";
 }
 function renderWdList() {
   const ws = state.plan.withdrawals, last = ymOf(monthDate(planMonths()));

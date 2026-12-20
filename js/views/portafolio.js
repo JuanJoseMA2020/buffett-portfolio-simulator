@@ -6,12 +6,12 @@ import { setHTML, kpi, icon, $, $$, toast, download } from "../lib/dom.js";
 import { lineChart, chartTable } from "../lib/charts.js";
 import { buildLots, valuation } from "../lib/finance.js";
 import { store, uid, sanitizeTx } from "../lib/store.js";
-import { M, cur, liveBar } from "./shared.js";
+import { M, cur, liveBar, notYet } from "./shared.js";
 
 let showTable = false;
 
 export function mount(el) {
-  el.innerHTML = `<div id="pf-live"></div>
+  el.innerHTML = `<div id="pf-gate"></div><div id="pf-live"></div>
     <div class="kpis" id="pf-kpis"></div>
     <div class="grid g2"><article class="card" id="pf-source"></article><article class="card" id="pf-bench"></article></div>
     <article class="card"><div class="card-h"><div><h2>Evolución</h2><p>Valor de tu portafolio frente a lo invertido y a la misma plata en el S&P 500, en dólares, con cierres mensuales.</p></div><button type="button" class="btn sm ghost" id="pf-tbl">Ver tabla</button></div>
@@ -81,6 +81,7 @@ export function render() {
   const pf = portfolio(), v = pf.val, fx = pf.fx;
   const has = v.rows.length > 0;
   const pl = pf.perfLocal, pu = pf.perfUsd;
+  setHTML("#pf-gate", has ? "" : notYet("tener acciones").replace("Abajo puedes ver cómo será, como simulación.", "Aquí verás tus acciones desde tu primera compra."));
   setHTML("#pf-live", has ? liveBar(v.rows) : "");
   setHTML("#pf-kpis", [
     kpi("Valor hoy", M(v.valueLocal), usd(v.valueUsd), "hero"),

@@ -4,31 +4,27 @@ import { esc, money, usd, pct, spct, signed, tone, fmtLong, fmtMonth, fmtDate, s
 import { setHTML, kpi, icon, $ } from "../lib/dom.js";
 import { lineChart, chartTable } from "../lib/charts.js";
 import { store } from "../lib/store.js";
-import { M, cur, liveBar, every, alertBox, isDismissed, dismiss, quotePurchase, horizon } from "./shared.js";
+import { M, cur, liveBar, every, alertBox, isDismissed, dismiss, quotePurchase, horizon, stepButton, fmtD } from "./shared.js";
+import { journey } from "../core/journey.js";
 
 let units = "nominal", showTable = false;
 
-// Tu plan de deudas en una tarjeta: cuándo empiezas, cuánto debes hoy según el plan y qué sigue.
+// Tu camino en una tarjeta: fase, fecha de inicio, deuda según el plan y el hito que sigue (marcable desde aquí).
 function mineCard() {
-  const P = store.myplan();
-  if (!P) return "";
-  const today = new Date(), nowYM = ymOf(today), iso = today.toISOString().slice(0, 10);
-  const cur = [...P.series].reverse().find(r => r[0] <= nowYM) || P.series[0];
-  const start = new Date(`${P.start}-15T00:00:00`);
-  const left = (start.getFullYear() - today.getFullYear()) * 12 + start.getMonth() - today.getMonth();
-  const prog = P.debtStart ? Math.max(0, P.debtStart - cur[1]) / P.debtStart : 0;
-  const next = P.steps.find(x => x[0] > iso);
-  const C = v => money(v, "COP");
-  const fmtD = d => new Date(`${d}T00:00:00`).toLocaleDateString("es-CO", { day: "numeric", month: "short", year: "numeric" });
-  return `<article class="card"><div class="card-h"><div><h2>Tu camino a invertir</h2><p>Según tu plan de deudas.</p></div><span class="badge info">${icon("cal")} ${esc(fmtMonth(start))}</span></div>
+  const J = journey();
+  if (!J.has) return "";
+  const P = J.P, start = new Date(`${J.start}-15T00:00:00`), n = J.next, C = v => money(v, "COP");
+  if (J.investing) return "";
+  return `<article class="card"><div class="card-h"><div><h2>Tu camino a invertir</h2><p>Fase ${J.phase.n} de 3 · ${esc(J.phase.label)}</p></div><span class="badge ${J.lateSteps.length ? "warn" : "info"}">${icon("cal")} ${esc(fmtMonth(start))}</span></div>
     <div class="rows">
-      <div class="row"><span>Empiezas a invertir</span><span class="v wrap">${esc(fmtMonth(start))}${left > 0 ? ` · faltan ${esc(durationText(left))}` : ""}</span></div>
-      <div class="row"><span>Deuda a fin de ${esc(fmtMonth(new Date(`${cur[0]}-15T00:00:00`)))}</span><span class="v num">${C(cur[1])}</span></div>
-      ${next ? `<div class="row"><span>Lo que sigue</span><span class="v wrap">${esc(next[1])} · ${esc(fmtD(next[0]))}</span></div>` : ""}
+      <div class="row"><span>Empiezas a invertir</span><span class="v wrap">${esc(fmtMonth(start))}${J.monthsToStart > 0 ? ` · faltan ${esc(durationText(J.monthsToStart))}` : ""}</span></div>
+      <div class="row"><span>Deuda a fin de ${esc(fmtMonth(new Date(`${J.debtYM}-15T00:00:00`)))}</span><span class="v num">${C(J.debtNow)}</span></div>
+      ${n ? `<div class="row"><span>Lo que sigue</span><span class="v wrap">${esc(n.title)} · ${esc(fmtD(n.iso))}</span></div>` : ""}
     </div>
-    <div class="meter pos" aria-label="Deuda pagada"><i data-w="${(prog * 100).toFixed(1)}"></i></div>
-    <p class="muted">Llevas pagado ${pct(prog)} de ${C(P.debtStart)}.</p>
-    <div class="actions"><a class="btn primary" href="#preparacion">Ver mi plan completo</a></div></article>`;
+    ${J.lateSteps.length ? `<p class="note neg">«${esc(J.lateSteps[0].title)}» está atrasado, por eso tu inicio se corrió ${J.delay} ${J.delay === 1 ? "mes" : "meses"} (estimado). Si ya lo hiciste, márcalo.</p>` : ""}
+    <div class="meter pos" aria-label="Deuda pagada"><i data-w="${(J.paid * 100).toFixed(1)}"></i></div>
+    <p class="muted">Llevas pagado ${pct(J.paid)} de ${C(P.debtStart)} (según el plan).</p>
+    <div class="actions">${n ? stepButton(n) : ""}<a class="btn ${n ? "sm ghost" : "primary"}" href="#preparacion">Ver mi plan completo</a></div></article>`;
 }
 
 function alerts(R, pf) {

@@ -1,6 +1,7 @@
 // Pruebas de estrés: qué pasa con tu plan ante una caída, una pausa o un aporte extra.
-import { state, compute, isFixed, Sim } from "../core/model.js";
-import { pct, shortMoney, tone, signed } from "../lib/format.js";
+import { state, compute, isFixed, Sim, monthDate, planMonths } from "../core/model.js";
+import { journey } from "../core/journey.js";
+import { esc, pct, shortMoney, tone, signed, fmtMonth } from "../lib/format.js";
 import { setHTML, $, kpi } from "../lib/dom.js";
 import { lineChart, chartTable } from "../lib/charts.js";
 import { M, cur } from "./shared.js";
@@ -29,7 +30,11 @@ export function mount(el) {
         <div class="chart"><canvas id="ch-stress" aria-label="Plan base frente al escenario"></canvas></div><div class="chart-tbl" id="st-tbl-v" hidden></div>
       </article>
     </div>
-    <article class="card" id="st-lesson"></article>`;
+    <article class="card" id="st-lesson"></article>
+    <article class="card"><div class="card-h"><div><h2>Si empiezas más tarde</h2><p id="st-delay-sub"></p></div></div>
+      <form class="form one" id="st-delay-f" novalidate><label class="field"><span>Meses de retraso para empezar <span class="out" id="o-delay"></span></span><input type="range" name="delay" min="0" max="12" step="1" value="3"></label></form>
+      <div id="st-delay"></div></article>`;
+  $("#st-delay-f", el).addEventListener("input", drawDelay);
   const f = $("#st-form", el);
   f.addEventListener("input", draw);
   el.addEventListener("click", e => {
@@ -38,7 +43,26 @@ export function mount(el) {
   });
 }
 
-export function render() { draw(); }
+export function render() { draw(); drawDelay(); }
+
+/** Costo de empezar tarde, medido en la misma fecha final del plan. Conecta con los riesgos de tu plan de deudas. */
+function drawDelay() {
+  const R = compute(); if (!R) return;
+  const n = +$("#st-delay-f").elements.delay.value, p = R.p, J = journey();
+  const end = fmtMonth(monthDate(planMonths()));
+  $("#o-delay").textContent = n ? `${n} ${n === 1 ? "mes" : "meses"}` : "ninguno";
+  $("#st-delay-sub").textContent = J.has
+    ? `Hoy empiezas en ${fmtMonth(new Date(`${J.start}-15T00:00:00`))}. Esto pasa si salir de deudas se demora (por ejemplo, si el bono de marzo llega menor).`
+    : "Qué pasa si tu primera compra se demora.";
+  const late = n ? Sim.simulate(R.assets, { ...p, years: Math.max(1 / 12, p.years - n / 12) }) : R.det;
+  const loss = R.det.afterTax - late.afterTax;
+  setHTML("#st-delay", `<div class="rows">
+      <div class="row"><span>Empiezas a tiempo<small>valor en ${esc(end)}</small></span><span class="v num">${M(R.det.afterTax)}</span></div>
+      <div class="row"><span>Empiezas ${n} ${n === 1 ? "mes" : "meses"} tarde<small>misma fecha final</small></span><span class="v num">${M(late.afterTax)}</span></div>
+      <div class="row total"><span>Lo que cuesta el retraso</span><span class="v num ${loss > 0 ? "neg" : ""}">${M(Math.max(0, loss))}</span></div>
+    </div>
+    <p class="note">${n ? `Cada mes de retraso son ≈ ${M(loss / n)} menos al final: el aporte que no hiciste más lo que habría crecido.` : "Mueve la barra para ver el efecto."} Aun así, pagar primero una deuda al 16–28 % vale más que empezar antes: el retraso solo se justifica si es por eso. <a href="#preparacion">Ver mis hitos</a></p>`);
+}
 
 function draw() {
   const R = compute(); if (!R) return;

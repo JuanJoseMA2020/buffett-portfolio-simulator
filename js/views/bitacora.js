@@ -1,10 +1,11 @@
 // Bitácora: notas con estado de ánimo, compras, ventas, logros y reportes de Berkshire en una sola línea de tiempo.
 import { state, portfolio, discipline, nameOf, priceOf } from "../core/model.js";
-import { esc, usd, pct, spct, tone, num, fmtDate, parseISO, todayISO } from "../lib/format.js";
+import { esc, usd, pct, spct, tone, num, fmtDate, fmtMonth, parseISO, todayISO } from "../lib/format.js";
 import { setHTML, icon, $, kpi, toast } from "../lib/dom.js";
 import { store, uid } from "../lib/store.js";
 import { MOODS } from "./operar.js";
-import { M } from "./shared.js";
+import { M, fmtD } from "./shared.js";
+import { journey } from "../core/journey.js";
 
 const moodName = k => MOODS.find(m => m[0] === k)?.[1];
 let noteMood = null, filter = "all";
@@ -78,6 +79,9 @@ export function render() {
     if ([6, 12, 24, 36, 60, 96].includes(n)) ev.push({ kind: "milestone", date: b.date, title: `${n} compras`, text: "La constancia pesa más que el momento de entrada." });
     while (ti < TH.length && cum >= TH[ti]) { ev.push({ kind: "milestone", date: b.date, title: `${usd(TH[ti], 0)} invertidos`, text: `≈ ${M(TH[ti] * pf.fx)} al dólar de hoy.` }); ti++; }
   }
+  // hitos de tu plan de deudas que marcaste como hechos
+  const J = journey();
+  if (J.has) for (const st of J.steps.filter(x => x.doneOn)) ev.push({ kind: "milestone", date: st.doneOn, title: st.title, text: `Hito de tu plan (previsto para el ${fmtD(st.iso)}). ${st.detail}` });
   // reporte de Berkshire
   const f = state.data.filing, owned = new Set(pf.val.rows.map(r => r.ticker));
   const moves = state.data.holdings.filter(h => h.ticker && h.change && h.change !== "SIN CAMBIO").sort((a, b) => (owned.has(b.ticker) - owned.has(a.ticker)) || b.weight - a.weight).slice(0, 6);
@@ -87,7 +91,7 @@ export function render() {
   const first = bs.find(b => b.type === "buy"), days = first ? Math.max(0, Math.round((parseISO(todayISO()) - parseISO(first.date)) / 864e5)) : 0;
   const notes = log.filter(e => e.kind === "note").length;
   setHTML("#bt-kpis", [
-    kpi("Días invirtiendo", first ? num(days, 0) : "0", first ? `desde ${fmtDate(first.date)}` : "empieza con tu primera compra", "hero"),
+    kpi("Días invirtiendo", first ? num(days, 0) : "0", first ? `desde ${fmtDate(first.date)}` : J.has ? `empiezas en ${fmtMonth(new Date(`${J.start}-15T00:00:00`))}` : "empieza con tu primera compra", "hero"),
     kpi("Compras a tiempo", `${D.streak}`, D.due.length ? `seguidas · ${D.missed} sin registrar de ${D.due.length} programadas` : "aún no hay compras programadas vencidas"),
     kpi("Notas", String(notes), notes ? "tu registro de decisiones" : "escribe la primera"),
   ].join(""));
@@ -105,7 +109,7 @@ export function render() {
     if (x.kind === "note") return `<li class="ev note"><span class="ev-ic">${icon("book")}</span><div><div class="ev-h">${d}${mood}<button type="button" class="x" data-del-log="${esc(x.e.id)}" aria-label="Borrar nota">${icon("x")}</button></div><blockquote>${esc(x.e.text)}</blockquote></div></li>`;
     if (x.kind === "brk") return `<li class="ev brk"><span class="ev-ic">${icon("building")}</span><div><div class="ev-h">${d}</div><b>${esc(x.title)}</b><ul class="plain">${x.list.map(t => `<li>${esc(t)}</li>`).join("")}</ul></div></li>`;
     return `<li class="ev milestone"><span class="ev-ic">${icon("check")}</span><div><div class="ev-h">${d}</div><b>${esc(x.title)}</b><small>${esc(x.text)}</small></div></li>`;
-  }).join("") : `<li class="empty">${icon("book")}<p>Sin eventos todavía. Registra una compra en Operar o escribe una nota.</p></li>`);
+  }).join("") : `<li class="empty">${icon("book")}<p>Sin eventos todavía. Marca los hitos de <a href="#preparacion">tu plan de deudas</a>, registra una compra en Operar o escribe una nota.</p></li>`);
 
   // patrón por estado de ánimo
   const groups = {};

@@ -4,7 +4,7 @@ import { esc, usd, pct, num, todayISO } from "../lib/format.js";
 import { setHTML, icon, $, $$, toast } from "../lib/dom.js";
 import { withdrawalTicket } from "../lib/finance.js";
 import { store, uid } from "../lib/store.js";
-import { M, cur, quotePurchase, waterfall, costSummary, ordersTable } from "./shared.js";
+import { M, cur, quotePurchase, waterfall, costSummary, ordersTable, notYet } from "./shared.js";
 
 let tab = "buy", touched = false, lastQuote = null, lastTicket = null, mood = null;
 const MOODS = [["calm", "Tranquilo"], ["doubt", "Con dudas"], ["nervous", "Con miedo"], ["euphoric", "Eufórico"]];
@@ -20,7 +20,7 @@ function marketHoursCO(d = new Date()) {
 }
 
 export function mount(el) {
-  el.innerHTML = `<p class="lead">Antes de operar, mira exactamente cuánto se va en costos e impuestos y cuánto queda trabajando para ti.</p>
+  el.innerHTML = `<div id="op-gate"></div><p class="lead">Antes de operar, mira exactamente cuánto se va en costos e impuestos y cuánto queda trabajando para ti.</p>
     <div class="seg" role="tablist" aria-label="Tipo de operación">
       <button type="button" role="tab" data-tab="buy" aria-selected="true">${icon("down")} Comprar</button>
       <button type="button" role="tab" data-tab="sell" aria-selected="false">${icon("up")} Retirar</button>
@@ -44,6 +44,7 @@ let tmr; const debounce = fn => { clearTimeout(tmr); tmr = setTimeout(fn, 200); 
 
 export function render() {
   $("#op-buy").hidden = tab !== "buy"; $("#op-sell").hidden = tab !== "sell";
+  setHTML("#op-gate", tab === "buy" ? notYet("comprar") : "");
   if (tab === "buy") renderBuy(); else renderSellShell();
 }
 

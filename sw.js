@@ -1,10 +1,10 @@
 // Service worker de Compuesto: la app abre sin internet.
 // Estrategia: primero la red (siempre la versión más nueva); sin conexión, la última copia guardada.
-const CACHE = "compuesto-v4";
+const CACHE = "compuesto-v5";
 const SHELL = [
   "./", "index.html", "css/app.css", "manifest.webmanifest", "icons/icon-192.png",
   "vendor/chart.umd.min.js", "js/sim.js", "js/app.js",
-  "js/core/model.js", "js/lib/finance.js", "js/lib/format.js", "js/lib/dom.js", "js/lib/store.js", "js/lib/charts.js",
+  "js/core/model.js", "js/core/journey.js", "js/lib/finance.js", "js/lib/format.js", "js/lib/dom.js", "js/lib/store.js", "js/lib/charts.js",
   "js/views/shared.js", "js/views/resumen.js", "js/views/operar.js", "js/views/portafolio.js", "js/views/plan.js",
   "js/views/preparacion.js", "js/views/estres.js", "js/views/berkshire.js", "js/views/bitacora.js", "js/views/aprende.js", "js/views/mas.js",
   "data/portfolio.json",

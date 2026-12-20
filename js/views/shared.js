@@ -4,6 +4,7 @@ import { esc, money, usd, pct, num, fmtMonth, fmtDate } from "../lib/format.js";
 import { icon } from "../lib/dom.js";
 import { purchaseBreakdown } from "../lib/finance.js";
 import { store } from "../lib/store.js";
+import { journey } from "../core/journey.js";
 
 export const cur = () => state.plan.currency;
 
@@ -119,5 +120,25 @@ export function brokerCards(R, interactive) {
 export const nextDatesText = n => nextPurchases(n).map(d => fmtDate(d)).join(" · ");
 export { planMonths, planWithdrawals };
 
+// ------------------------------------------------------------------ tu camino (piezas que usan varias secciones)
+export const fmtD = iso => new Date(`${iso}T00:00:00`).toLocaleDateString("es-CO", { day: "numeric", month: "short", year: "numeric" });
+const ymDate = ym => new Date(`${ym}-15T00:00:00`);
+
+/** Botón para marcar o desmarcar un hito. Lo atiende app.js, que actualiza todas las secciones. */
+export const stepButton = s => s.doneOn
+  ? `<button type="button" class="btn sm ghost" data-step="${esc(s.iso)}" data-on="0">${icon("check")} Hecho el ${esc(fmtD(s.doneOn))} · deshacer</button>`
+  : `<button type="button" class="btn sm ${s.status === "late" || s.due ? "primary" : ""}" data-step="${esc(s.iso)}" data-on="1">Ya lo hice</button>`;
+
+/** Aviso para cuando aún no toca comprar: en qué fase vas y qué haces este mes. Vacío si ya estás invirtiendo. */
+export function notYet(where) {
+  const J = journey();
+  if (!J.has || J.investing) return "";
+  const n = J.next;
+  return `<article class="card gate"><div class="card-h"><div><h2>Todavía no toca ${where}</h2><p>Fase ${J.phase.n} de 3 · ${esc(J.phase.label)}. Tu primera compra: <b>${esc(fmtMonth(ymDate(J.start)))}</b>${J.monthsToStart ? ` (faltan ${J.monthsToStart} ${J.monthsToStart === 1 ? "mes" : "meses"})` : ""}.</p></div></div>
+    ${n ? `<div class="nextstep"><span class="kpi-l">Lo que toca ahora</span><b>${esc(n.title)}</b> <span class="badge ${n.status === "late" ? "warn" : "info"}">${n.status === "late" ? "atrasado · " : ""}${esc(fmtD(n.iso))}</span><small>${esc(n.detail)}</small></div>
+    <div class="actions">${stepButton(n)}<a class="btn sm ghost" href="#preparacion">Ver mi plan de deudas</a></div>` : ""}
+    <p class="note">Abajo puedes ver cómo será, como simulación.</p></article>`;
+}
+
 // Versión visible de la app: sirve para saber si el teléfono ya tiene la última.
-export const APP_VERSION = "2026.12.20";
+export const APP_VERSION = "2026.12.20b";

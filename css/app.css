@@ -455,3 +455,23 @@ body.private .num, body.private .kpi-v, body.private .big, body.private .hz-pin 
 
 /* Filas con texto largo a la derecha: el valor puede partirse en varias líneas. */
 .row > .v.wrap { white-space: normal; overflow-wrap: anywhere; flex: 0 1 auto; max-width: 62%; }
+
+/* Barra «tu camino»: en todas las secciones dice en qué fase vas y cuándo empiezas. */
+#journey-bar { margin: 0 0 14px; }
+.jbar a { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: var(--radius-sm); background: var(--surface); border: 1px solid var(--line); color: var(--text); text-decoration: none; min-width: 0; }
+.jbar a:hover { border-color: var(--line-2); }
+.jbar.warn a { background: var(--warn-soft); border-color: transparent; }
+.jdots { display: flex; gap: 4px; flex: none; }
+.jdots i { width: 18px; height: 6px; border-radius: 99px; background: var(--surface-3); }
+.jdots i.done { background: var(--pos); }
+.jdots i.now { background: var(--accent); }
+.jbar.warn .jdots i.now { background: var(--warn); }
+.jtxt { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.jtxt b { font-size: 13.5px; font-weight: 650; overflow-wrap: anywhere; }
+.jtxt small { font-size: 12.5px; color: var(--text-2); overflow-wrap: anywhere; }
+.jgo { flex: none; font-size: 20px; color: var(--text-3); line-height: 1; }
+.card.gate { border-color: var(--line-2); }
+.step .actions { margin-top: 8px; }
+.nextstep { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; padding: 12px 0 4px; border-top: 1px solid var(--line); }
+.nextstep .kpi-l { flex-basis: 100%; }
+.nextstep small { flex-basis: 100%; color: var(--text-2); }

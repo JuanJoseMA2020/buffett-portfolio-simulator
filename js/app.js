@@ -1,9 +1,10 @@
 // Compuesto · arranque, enrutador por hash, tema y modo privado.
 import { state, sanitizePlan, invalidate } from "./core/model.js";
+import { journey, setStepDone, syncPlanStart, PHASES } from "./core/journey.js";
 import { store, migrate, sanitizeMyPlan } from "./lib/store.js";
 import { $, $$, toast } from "./lib/dom.js";
 import { destroyAll } from "./lib/charts.js";
-import { esc } from "./lib/format.js";
+import { esc, fmtMonth } from "./lib/format.js";
 import * as resumen from "./views/resumen.js";
 import * as operar from "./views/operar.js";
 import * as portafolio from "./views/portafolio.js";
@@ -33,6 +34,31 @@ function applyPrefs() {
 function savePrefs(patch) { state.prefs = { ...state.prefs, ...patch }; store.savePrefs(state.prefs); applyPrefs(); }
 const isDark = () => state.prefs.theme === "dark" || (state.prefs.theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
 
+// ---------------------------------------------------------------- tu camino (conecta todas las secciones)
+const ymDate = ym => new Date(`${ym}-15T00:00:00`);
+function journeyBar(name) {
+  const J = journey(), bar = $("#journey-bar");
+  // En Resumen, Operar y Portafolio, antes de invertir, su propia tarjeta ya lo dice: no se repite.
+  if (!J.has || name === "preparacion" || (!J.investing && ["resumen", "operar", "portafolio"].includes(name))) { bar.hidden = true; bar.innerHTML = ""; return; }
+  const dots = PHASES.map(p => `<i class="${p.n < J.phase.n ? "done" : p.n === J.phase.n ? "now" : ""}" aria-hidden="true"></i>`).join("");
+  const right = J.investing ? "Comprando cada mes" : J.lateSteps.length
+    ? `Hito atrasado: inicio ${esc(fmtMonth(ymDate(J.start)))}`
+    : `Empiezas a invertir: ${esc(fmtMonth(ymDate(J.start)))}`;
+  bar.hidden = false;
+  bar.className = `jbar${J.lateSteps.length ? " warn" : ""}`;
+  bar.innerHTML = `<a href="#preparacion"><span class="jdots">${dots}</span><span class="jtxt"><b>Fase ${J.phase.n} de 3 · ${esc(J.phase.label)}</b><small>${right}</small></span><span class="jgo" aria-hidden="true">›</span></a>`;
+}
+/** Botones «Ya lo hice» en cualquier sección. */
+function onStepClick(e) {
+  const b = e.target.closest("[data-step]");
+  if (!b) return;
+  const on = b.dataset.on === "1", before = journey().start;
+  const J = setStepDone(b.dataset.step, on);
+  syncPlanStart(); invalidate(); route();
+  const moved = J.start !== before;
+  toast(on ? (moved ? `Hecho. Tu inicio vuelve a ${fmtMonth(ymDate(J.start))}` : "Hecho. Quedó en tu bitácora") : "Hito desmarcado");
+}
+
 // ---------------------------------------------------------------- enrutador
 function route() {
   let name = location.hash.slice(1).split("?")[0];
@@ -46,6 +72,7 @@ function route() {
     if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
   });
   $("#page-title").textContent = el.dataset.title;
+  journeyBar(name);
   document.title = `${el.dataset.title} · Compuesto`;
   try {
     if (!mounted.has(name)) { VIEWS[name].mount(el); mounted.add(name); }
@@ -158,14 +185,16 @@ async function boot() {
   store.savePlan(state.plan);
   if (!/[?&]plan=/.test(location.hash)) await loadMyPlanFile();
   importPlanFromLink();
+  syncPlanStart();
   invalidate();
   dataStatus();
   window.addEventListener("hashchange", route);
+  document.addEventListener("click", onStepClick);
   // Si la app está abierta en otra pestaña y cambian los datos, se sincroniza.
   window.addEventListener("storage", e => {
     if (!e.key?.startsWith("cp.")) return;
     state.plan = sanitizePlan(store.plan() || {});
-    invalidate(); route();
+    syncPlanStart(); invalidate(); route();
   });
   route();
   startLivePolling();
