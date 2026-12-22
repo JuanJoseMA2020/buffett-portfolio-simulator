@@ -58,6 +58,14 @@ export function centerWith(o = {}) {
   scache = { k, L: runLedger(state.planData, rec, { today: ymOf(new Date()), invested: investedByMonth(), scenario: o.scenario, entrega: o.entrega }) };
   return scache.L;
 }
+/** El motor con tus registros cambiados por `mut`, sin guardar nada: para comparar opciones antes de elegir. */
+let wcache = { rev: -1, m: new Map() };
+export function whatIf(key, mut) {
+  if (!state.planData) return null;
+  if (wcache.rev !== state.rev) wcache = { rev: state.rev, m: new Map() };
+  if (!wcache.m.has(key)) { const rec = store.ledger(); mut(rec); wcache.m.set(key, runLedger(state.planData, rec, { today: ymOf(new Date()), invested: investedByMonth() })); }
+  return wcache.m.get(key);
+}
 /** Guarda cambios en tus registros del plan y recalcula todo. */
 export function saveRecords(mut) { const r = store.ledger(); mut(r); store.saveLedger(r); state.rev++; syncInvestPlan(); }
 /** El plan de inversión (fecha de inicio y aporte) sale del motor: lo que sobra del 20 %. */

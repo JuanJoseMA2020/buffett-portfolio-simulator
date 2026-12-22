@@ -26,7 +26,7 @@ function card(r, b) {
   const items = b.items.filter(i => !i.cov), diff = Math.abs(b.netoReal - b.neto) >= 1;
   return `<article class="card"><div class="card-h"><div><span class="eyebrow">${KIND(b)} · ${esc(b.f)} ${r.y}</span><h2>${esc(b.tit)}</h2></div>
       <div class="amt"><small class="muted">Llega</small><b class="num">${COP(b.netoReal)}</b>${diff ? `<small class="muted">plan ${COP(b.neto)}</small>` : ""}</div></div>
-    <div class="rows">${items.map(i => row(esc(i.l), COP(i.real), i.ti ? "pos" : "", Math.abs(i.real - i.a) >= 1 ? `plan ${COP(i.a)}` : "")).join("")}</div>
+    <div class="rows">${items.map(i => row(esc(i.l), COP(i.real), i.ti ? "pos" : "", i.add ? "con lo que sobró" : Math.abs(i.real - i.a) >= 1 ? `plan ${COP(i.a)}` : "")).join("")}</div>
     ${b.det?.length ? `<details><summary>Cómo se calcula lo que llega</summary><div class="rows">${b.det.map(([a, v]) => row(esc(a), COP(v), v < 0 ? "neg" : "")).join("")}</div></details>` : ""}
     <p class="note"><a href="#mes?ym=${r.ym}">Abrir ${esc(ymLong(r.ym))} en Mes a mes</a></p></article>`;
 }

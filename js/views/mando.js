@@ -57,7 +57,7 @@ export function render() {
       ${now.total ? `<span class="badge ${now.checked === now.total ? "pos" : "info"}">${now.checked}/${now.total} tachados</span>` : ""}</div>
     ${now.total ? `<div class="meter"><i data-w="${(now.checked / now.total * 100).toFixed(1)}"></i></div>` : ""}
     <div class="rows">
-      <div class="row"><span>Para ti</span><span class="v num">${COP(now.ti)}</span></div>
+      <div class="row"><span>Para ti</span><span class="v num">${COP(now.ti + now.tiX)}</span></div>
       ${now.invest ? `<div class="row"><span>Toca invertir<small>lo que sobra de tu 20 %</small></span><span class="v num">${COP(now.invest)}</span></div>` : ""}
     </div>
     ${loose ? `<p class="note neg">${icon("alert")} Hay ajustes por confirmar este mes.</p>` : ""}

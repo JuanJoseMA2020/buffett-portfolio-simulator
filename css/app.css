@@ -601,3 +601,25 @@ details.card[open] > summary { margin-bottom: 12px; }
 .mmr[open] > summary::before { transform: rotate(90deg); }
 .mmr > summary > span:first-child { flex: 1; }
 .mmr .mv { color: var(--text); }
+
+/* una entrada llegó distinta: opciones con su efecto */
+.field.inline.neto { margin: 10px 0 0; }
+.field.inline.neto input { max-width: 170px; }
+.entry { margin: 12px 0; padding: 12px; border-radius: var(--radius-sm); background: var(--surface-2); border: 1px solid var(--line); }
+.entry.open { border-color: var(--accent); }
+.entry p { margin: 0 0 10px; }
+.entry .eh { font-size: 15px; }
+.eopts { display: flex; flex-direction: column; gap: 8px; }
+.eopts button { display: flex; flex-direction: column; gap: 3px; text-align: left; font: inherit; color: var(--text); background: var(--surface); border: 1px solid var(--line-2); border-radius: var(--radius-sm); padding: 10px 12px; cursor: pointer; }
+.eopts button[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft); }
+.eopts .et { font-weight: 650; font-size: 14px; }
+.eopts .ep { font-size: 13px; }
+.eopts .ee { font-size: 12.5px; color: var(--text-2); }
+.entry .ecustom { margin-top: 10px; }
+.entry .note { margin: 10px 0 0; }
+.entry .actions { margin-top: 10px; }
+.entry .diff-now { margin: 10px 0 0; font-size: 13px; color: var(--text-2); }
+.entry .diff-now svg { color: var(--pos); vertical-align: -2px; }
+.entry details { margin-top: 8px; }
+.entry td small { display: block; }
+.mv-list { margin: 4px 0 0; padding-left: 18px; }

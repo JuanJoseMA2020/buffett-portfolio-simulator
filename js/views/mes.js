@@ -1,9 +1,9 @@
 // Mes a mes: tu plan quincena a quincena. Tachas lo que haces, corriges montos reales, actualizas tu colilla,
 // y registras saldos o abonos extra. Cada cambio recalcula deudas, ahorro e inversión en toda la app.
-import { center, saveRecords } from "../core/model.js";
-import { DEBTS, GROUPS, isNomina, ymAdd, usedOf, pendingAdjust } from "../core/ledger.js";
+import { center, saveRecords, whatIf } from "../core/model.js";
+import { DEBTS, GROUPS, isNomina, ymAdd, ymDiff, usedOf, pendingAdjust } from "../core/ledger.js";
 import { esc, pct, ymOf } from "../lib/format.js";
-import { setHTML, icon, $, $$, toast } from "../lib/dom.js";
+import { setHTML, icon, $, $$, toast, applyDynamicStyles } from "../lib/dom.js";
 import { COP, ymLabel } from "./shared.js";
 import { monthDetail, bolsas, phaseTag, ymLong } from "./apto.js";
 
@@ -43,9 +43,11 @@ export function mount(el) {
     const cv = e.target.closest("[data-cover]");
     if (cv) { saveRecords(r => { r.cover[cv.dataset.cover] = cv.dataset.to; }); toast("Listo: el plan se ajustó"); render(); return; }
     const df = e.target.closest("[data-diff]");
-    if (df) { saveRecords(r => { r.diff[df.dataset.diff] = df.dataset.to; }); render(); return; }
+    if (df) { const k = df.dataset.diff, to = df.dataset.to, b = center().byYM[cur].blocks.find(x => x.key === k);
+      saveRecords(r => { r.diff[k] = to; if (to === "custom" && !r.split[k]) r.split[k] = { ti: Math.round(b?.split?.ti || 0), fidu: Math.round((b?.split?.fidu || 0) + (b?.split?.mut || 0)) }; });
+      if (df.dataset.ok != null) toast("Confirmado: así queda tu plan"); render(); return; }
     const nr = e.target.closest("[data-nom-reset]");
-    if (nr) { saveRecords(r => { delete r.nom[nr.dataset.nomReset]; delete r.diff[nr.dataset.nomReset]; }); toast("Colilla del plan restablecida"); render(); return; }
+    if (nr) { saveRecords(r => { delete r.nom[nr.dataset.nomReset]; delete r.diff[nr.dataset.nomReset]; delete r.split[nr.dataset.nomReset]; }); toast("Colilla del plan restablecida"); render(); return; }
     const ns = e.target.closest("[data-nom-save]");
     if (ns) { saveNom(ns.dataset.nomSave); return; }
     const xr = e.target.closest("[data-x-del]");
@@ -54,11 +56,40 @@ export function mount(el) {
     if (e.target.closest("#m-bal-save")) { saveBal(); return; }
   });
   el.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.matches("[data-amt]")) { e.preventDefault(); commitAmt(e.target); } });
-  el.addEventListener("change", e => {
-    if (e.target.matches("[data-neto]")) {
-      const v = parse(e.target.value), k = e.target.dataset.neto, plan = +e.target.dataset.plan;
-      saveRecords(r => { if (v == null || v === plan) delete r.neto[k]; else r.neto[k] = v; }); render();
-    }
+  // En vivo: mientras escribes el monto, todo se recalcula sin cerrar el teclado.
+  el.addEventListener("input", e => {
+    const t = e.target; if (!t.matches("[data-neto], [data-split]")) return;
+    const right = t.value.slice(t.selectionStart).replace(/\D/g, "").length, d = t.value.replace(/\D/g, "").slice(0, 10);
+    t.value = d ? Number(d).toLocaleString("es-CO") : "";
+    let i = t.value.length; for (let n = 0; i > 0 && n < right; i--) if (/\d/.test(t.value[i - 1])) n++;
+    t.setSelectionRange(i, i);
+    commitLive(t); // se guarda al instante; se repinta cuando paras de escribir
+    clearTimeout(timer); timer = setTimeout(() => { if (t.isConnected) renderLive(t); }, 250);
+  });
+}
+let timer = 0;
+function commitLive(t) {
+  const v = t.value.trim() === "" ? null : parse(t.value);
+  if (t.dataset.neto) { const k = t.dataset.neto, plan = +t.dataset.plan; saveRecords(r => { if (v == null || v === plan) { delete r.neto[k]; delete r.diff[k]; delete r.split[k]; } else { if (Math.sign(v - plan) !== Math.sign((r.neto[k] ?? plan) - plan)) delete r.diff[k]; r.neto[k] = v; } }); } // de sobrar a faltar: la decisión anterior ya no aplica
+  else { const [k, f] = t.dataset.split.split("/"); saveRecords(r => { r.split[k] = { ti: 0, fidu: 0, ...r.split[k], [f]: v || 0 }; }); }
+}
+/** Repinta el mes alrededor del campo donde escribes: el campo no se toca, así no se pierde el cursor ni el teclado. */
+function renderLive(inp) {
+  const r = center().byYM[cur], box = $("#m-body"), sel = inp.dataset.neto ? `[data-neto="${CSS.escape(inp.dataset.neto)}"]` : `[data-split="${CSS.escape(inp.dataset.split)}"]`;
+  const next = document.createElement("div"); next.innerHTML = planMonth(r, center()); applyDynamicStyles(next);
+  const twin = next.querySelector(sel); if (!twin) { render(); return; }
+  const open = new Set($$("details[open][data-k]", box).map(d => d.dataset.k)); next.querySelectorAll("details[data-k]").forEach(d => { d.open = open.has(d.dataset.k); });
+  const path = (n, root) => { const out = []; for (; n !== root; n = n.parentNode) out.unshift(n); return out; };
+  const A = path(inp, box), B = path(twin, next);
+  if (A.length !== B.length) { render(); return; }
+  let po = box, pn = next;
+  A.forEach((a, i) => {
+    const b = B[i], before = [], after = []; let seen = false;
+    for (const c of [...pn.childNodes]) { if (c === b) seen = true; else (seen ? after : before).push(c); }
+    for (const c of [...po.childNodes]) if (c !== a) c.remove();
+    a.before(...before); a.after(...after);
+    if (a !== inp) a.className = b.className;
+    po = a; pn = b;
   });
 }
 
@@ -71,7 +102,7 @@ function commitAmt(inp) {
 }
 function saveNom(bk) {
   const rows = $$(`[data-nom="${CSS.escape(bk)}"]`).map(i => [i.dataset.c, -Math.abs(parse(i.value) ?? 0) * (i.dataset.sign === "+" ? -1 : 1)]);
-  saveRecords(r => { r.nom[bk] = rows; });
+  saveRecords(r => { r.nom[bk] = rows; delete r.neto[bk]; });
   toast("Colilla guardada. Todo se recalculó"); render();
 }
 function addExtra() {
@@ -112,9 +143,9 @@ function planMonth(r, L) {
   const st = { past: ["", "Mes pasado"], now: ["info", "Este mes"], future: ["", "Próximo"] }[r.status];
   const income = r.blocks.reduce((s, b) => s + b.netoReal, 0);
   const by = Object.fromEntries(ORDER.map(g => [g, 0]));
-  for (const b of r.blocks) for (const it of b.items) by[it.group] += it.x ? it.fromQ || 0 : it.real;
-  for (const b of r.blocks) if (b.rest && b.where === "ti") by.ti += b.rest;
-  const spread = ORDER.reduce((s, g) => s + by[g], 0), pend = pendingAdjust(r);
+  for (const b of r.blocks) for (const it of b.items) if (!(it.cov && !it.debt && it.cov.from === r.ym)) by[it.group] += it.x ? it.fromQ || 0 : it.real; // reponer dentro del mismo mes no es un gasto nuevo
+  const spread = ORDER.reduce((s, g) => s + by[g], 0), pend = pendingAdjust(r), falta = income - spread;
+  const stock = r.blocks.reduce((s, b) => s + (b.fromFidu || 0), 0);
   const p = r.plan;
   return `
   <section class="term-head">
@@ -122,19 +153,20 @@ function planMonth(r, L) {
     <div class="prog"><span><b class="num">${r.checked}/${r.total}</b> <small class="muted">tachados</small></span><div class="meter"><i data-w="${r.total ? (r.checked / r.total * 100).toFixed(1) : 0}"></i></div></div>
   </section>
   <div class="tiles">
-    ${tile("Para ti", COP(r.ti), vs(r.ti, p.ti), "me")}
+    ${tile("Para ti", COP(r.ti + r.tiX), vs(r.ti + r.tiX, p.ti + p.tiX), "me")}
     ${tile("Deuda al cierre", r.tot < 1 ? "0" : COP(r.tot), vs(r.tot, p.tot, true), r.tot < 1 ? "pos" : "debt")}
     ${tile("Fiducuenta", COP(r.fidu), vs(r.fidu, p.fidu))}
     ${tile("Invierte", r.invest ? COP(r.invest) : "—", r.invest ? "lo que sobra del 20 %" : "aún no", r.invest ? "inv" : "")}
   </div>
   ${pend ? `<div class="alert warn" role="status">${icon("alert")}<div><b>${pend === 1 ? "Hice un ajuste" : `Hice ${pend} ajustes`} por lo que cambiaste.</b> Ya está aplicado lo sugerido; revísalo abajo y confírmalo o elige otra opción.</div></div>` : ""}
+  ${movesBox(r)}
   <article class="card"><div class="card-h"><div><h2>Cada peso del mes</h2><p>Lo que manejas y a dónde va.</p></div></div>
     <div class="rows">
       <div class="row"><span>Manejas este mes<small>nómina y otras entradas${income !== r.blocks.reduce((s, b) => s + b.neto, 0) ? " (con tus datos reales)" : ""}</small></span><span class="v num">${COP(income)}</span></div>
     </div>
     <div class="sbar" aria-hidden="true">${ORDER.filter(g => by[g] > 0).map(g => `<i class="g-${g}" data-w="${(by[g] / (income || 1) * 100).toFixed(2)}"></i>`).join("")}</div>
     <div class="rows legend-rows">${ORDER.filter(g => by[g] > 0).map(g => `<div class="row"><span><i class="sw g-${g}"></i>${GROUPS[g]}</span><span class="v num">${COP(by[g])}</span></div>`).join("")}
-      <div class="row total"><span>Sin repartir</span><span class="v num ${Math.abs(income - spread) < 1 ? "pos" : "neg"}">${Math.abs(income - spread) < 1 ? `${icon("check")} 0` : COP(income - spread)}</span></div></div>
+      <div class="row total"><span>${falta <= -1 ? `Lo que falta${stock ? ` <small>${COP(stock)} salen de la Fiducuenta${-falta - stock >= 1 ? "; el resto, de los meses siguientes" : ""}</small>` : "<small>se repone en los meses siguientes</small>"}` : "Sin repartir"}</span><span class="v num ${Math.abs(falta) < 1 ? "pos" : "neg"}">${Math.abs(falta) < 1 ? `${icon("check")} 0` : COP(Math.abs(falta))}</span></div></div>
   </article>
   ${r.blocks.map(b => block(b, r)).join("")}
   ${closeCard(r)}
@@ -149,30 +181,80 @@ function block(b, r) {
     <div class="qh"><div><span class="tag">${KIND(b)} · ${esc(b.f)}</span><h3>${esc(isNomina(b) ? "Te llega la nómina" : b.tit)}</h3></div>
       <div class="amt"><small>Llega</small><b class="num">${COP(b.netoReal)}</b>${b.netoReal !== b.neto ? `<small><s>${COP(b.neto)}</s> plan</small>` : ""}</div></div>
     ${b.note ? `<p class="muted">${esc(b.note)}</p>` : ""}
+    ${isNomina(b) && center().rec.nom[b.key] ? "" : `<label class="field inline neto">¿Te llegó otro monto?<input type="text" inputmode="numeric" autocomplete="off" data-neto="${esc(b.key)}" data-plan="${b.neto}" value="${center().rec.neto[b.key] != null ? center().rec.neto[b.key].toLocaleString("es-CO") : ""}" placeholder="${b.neto.toLocaleString("es-CO")}"></label>`}
+    ${b.off ? entryBox(b, r) : ""}
     ${groups.map(([g, its]) => `<div class="grp"><div class="gh">${GROUPS[g]}</div>${its.map(it => itemRow(it, r)).join("")}</div>`).join("")}
     <div class="qf"><span>Repartido</span><span class="num">${COP(used)} de ${COP(b.netoReal)}</span></div>
-    ${Math.abs(b.rest) >= 1 ? diffBox(b, r) : ""}
-    ${isNomina(b) ? colilla(b, nomEdited) : `<label class="field inline">¿Llegó otro monto?<input type="number" inputmode="numeric" min="0" step="1" data-neto="${esc(b.key)}" data-plan="${b.neto}" value="${b.netoReal !== b.neto ? b.netoReal : ""}" placeholder="${COP(b.neto)}"></label>`}
+    ${isNomina(b) ? colilla(b, nomEdited) : ""}
   </article>`;
 }
 const MES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 const monLab = ym => MES[+ym.slice(5) - 1];
 const nextLab = ym => monLab(ymAdd(ym, 1));
-function diffBox(b, r) {
-  const sobra = b.rest > 0, A = COP(Math.abs(b.rest));
-  const opts = sobra
-    ? [["ti", "Me la quedé (para ti)"], ["deuda", "La aboné a la deuda"], ["fidu", "A la Fiducuenta"]]
-    : [["ti", `Para ti de ${monLab(r.ym)}`], ["next", `Para ti de ${nextLab(r.ym)}`], ["fidu", "De la Fiducuenta"], ["deuda", "Aboné menos a la deuda"]];
-  const what = {
-    ti: sobra ? `Tu «para ti» de ${monLab(r.ym)} sube ${A}.` : `Sale de tu «para ti» de ${monLab(r.ym)}.`,
-    next: `Se descuenta de tu «para ti» de ${nextLab(r.ym)} (lo verás como «Reponer lo que faltó»).`,
-    deuda: sobra ? `Se abona ${A} a la primera deuda viva: ahorras intereses.` : `Abonas ${A} menos; el plan lo recupera en los meses siguientes.`,
-    fidu: sobra ? `Tu Fiducuenta sube ${A}.` : `Sacas ${A} de la Fiducuenta.`,
-  }[b.where];
-  const tip = sobra && !b.assigned && b.advice !== "ti" ? `<p class="note">Sugerencia: ${b.advice === "deuda" ? "abónala a la deuda: cada peso que abonas ahora te ahorra intereses" : "llévala a la Fiducuenta"}.</p>` : "";
-  return `<div class="diff ${b.assigned ? "" : "open"}"><p><b>${sobra ? `Te sobran ${A}` : `Te faltan ${A}`}</b> frente al plan. ${sobra ? "¿Qué pasó con esa plata?" : "¿De dónde lo cubres?"}</p>
-    <div class="seg" role="group" aria-label="Qué hacer con la diferencia">${opts.map(([w, t]) => `<button type="button" data-diff="${esc(b.key)}" data-to="${w}" aria-pressed="${b.where === w}">${esc(t)}${!b.assigned && b.suggest === w ? " · sugerido" : ""}</button>`).join("")}</div>
-    <p class="diff-now">${b.assigned ? icon("check") + " " : "Aplicado por ahora: "}${esc(what)}</p>${tip}</div>`;
+const short = k => DEBTS.find(d => d.k === k)?.short || k;
+/** Avisos del mes: abonos que cambian de destino porque una deuda terminó antes o va atrasada. */
+function movesBox(r) {
+  const L = (r.moves || []).filter(m => m.a >= 1000); if (!L.length) return "";
+  const t = m => m.why === "late" ? `<b>${COP(m.a)}</b> que iban a la Fiducuenta pagan el ${short(m.to)}, que todavía no termina.`
+    : m.why === "owe" ? `<b>${COP(m.a)}</b> del abono (${short(m.from)}) van primero a: ${short(m.to)}, que debe más que en el plan.`
+    : `<b>${COP(m.a)}</b> que iban a: ${short(m.from)} (ya pagada) pasan a: ${m.to === "fidu" ? "tu Fiducuenta" : short(m.to)}.`;
+  return `<div class="alert info" role="status">${icon("info")}<div><b>Este mes cambia por lo que registraste</b><ul class="mv-list">${L.map(m => `<li>${t(m)}</li>`).join("")}</ul></div></div>`;
+}
+const PLUS_T = { regla: "Repartirlo con tu regla", deuda: "Todo a la deuda", ti: "Todo para mí", fidu: "Todo a la Fiducuenta", fv: "Todo al fondo de vivienda", custom: "A mi manera" };
+const MINUS_T = { auto: "Recortar lo que se puede mover", deuda: "Abonar menos a la deuda", ti: "De mi «para ti»", next: "De los meses siguientes", fidu: "De la Fiducuenta" };
+/** A dónde va (o de dónde sale) cada peso de la diferencia. */
+function parts(b, r) {
+  const c = v => COP(Math.round(v));
+  if (b.off > 0) return b.items.filter(i => i.add).sort((x, y) => (y.debt ? 1 : 0) - (x.debt ? 1 : 0)).map(i => `${i.debt ? short(i.debt) : { fidu: "Fiducuenta", ti: "para ti", fv: "fondo de vivienda", mut: "Mutuo" }[i.add]} ${c(i.real + (i.cut || 0))}`).join(" · ");
+  const out = b.items.filter(i => i.autocut).map(i => `${i.ti ? "para ti" : i.debt ? `abono ${short(i.debt)}` : i.l.split(/[:(—]/)[0].trim()} −⁠${c(i.autocut)}`);
+  if (b.fromFidu) out.push(`Fiducuenta −⁠${c(b.fromFidu)}`);
+  if (b.left >= 1) out.push(b.where === "auto" ? `abonos, ahorro y «para ti» desde ${monLab(r.ym)} −⁠${c(b.left)}` : `«para ti» ${b.where === "next" ? `desde ${nextLab(r.ym)}` : `desde ${monLab(r.ym)}`} −⁠${c(b.left)}`);
+  return out.join(" · ");
+}
+/** Qué cambia en deudas frente a que hubiera llegado lo del plan. */
+function effect(X, base) {
+  if (!base.debtFree || !X.debtFree) return "";
+  const n = ymDiff(base.debtFree, X.debtFree), i = Math.round((X.interest - base.interest) / 1000) * 1000;
+  if (!n && !i) return "";
+  return `Sin deudas: <b>${esc(ymLong(X.debtFree))}</b>${n ? ` (${Math.abs(n)} ${Math.abs(n) === 1 ? "mes" : "meses"} ${n < 0 ? "antes" : "después"})` : ""}${i ? ` · ${i < 0 ? "ahorras" : "pagas"} ~${COP(Math.abs(i))} ${i < 0 ? "de" : "más de"} intereses` : ""}`;
+}
+function entryBox(b, r) {
+  const L = center(), k = b.key, up = b.off > 0, A = COP(Math.abs(b.off)), changed = Math.abs(b.netoReal - b.neto) >= 1;
+  const base = whatIf(`base|${k}`, R => { delete R.neto[k]; delete R.nom[k]; delete R.diff[k]; delete R.split[k]; for (const i of Object.keys(R.amt)) if (i.startsWith(`${k}|`)) delete R.amt[i]; });
+  const modes = up ? ["regla", "deuda", "ti", "fidu", ...(b.debts ? [] : ["fv"]), "custom"].filter(m => b.debts || m !== "deuda") : ["auto", ...(b.items.some(i => i.debt && !i.x) ? ["deuda"] : []), "ti", "next", "fidu"];
+  const seen = new Set();
+  const opts = modes.map(m => {
+    if (m === "custom" && b.where !== m) return [m, `Escribes cuánto para ti y cuánto a la Fiducuenta; el resto va ${b.debts ? "a la deuda" : "al fondo de vivienda"}`, ""];
+    const X = m === b.where ? L : whatIf(`${k}|${m}`, R => { R.diff[k] = m; }), xr = X.byYM[r.ym], xb = xr.blocks.find(x => x.key === k), p = parts(xb, r);
+    const dup = m !== "custom" && m !== b.where && m !== b.suggest && (seen.has(p) || p === parts(b, r)); seen.add(p); // si da lo mismo que otra, no se repite
+    // no se ofrece lo que no alcanza a cubrirlo
+    const no = !up && m !== b.where && ((m === "fidu" && xb.left >= 1) || (m === "deuda" && (xb.left >= 1 || !xb.items.some(i => i.debt && i.autocut))) || X.rows.some(x => x.ti + x.tiX < -1));
+    return dup || no ? null : [m, p, effect(X, base)];
+  }).filter(Boolean);
+  const T = up ? PLUS_T : MINUS_T;
+  const why = up
+    ? (b.suggest === "regla" ? (b.debts ? "50 % a la deuda que toca, 20 % al fondo de emergencias y 30 % para ti." : "Sin deudas: 50 % al fondo de vivienda, 20 % al ahorro y 30 % para ti.") : b.suggest === "deuda" ? "Esta plata era para la deuda." : "Pagaste menos de lo planeado y no llegó plata extra: se queda contigo.")
+    : (b.suggest === "auto" ? (b.debts ? "Primero baja tu parte (sin dejarla en cero) y después los abonos, desde la deuda más barata." : "Baja en proporción a la ley: tu parte y el ahorro.") : "Gastaste más de lo planeado: sale de tu «para ti».");
+  const cs = L.rec.split[k] || { ti: 0, fidu: 0 }, fld = (f, t) => `<label class="field">${t}<input type="text" inputmode="numeric" autocomplete="off" data-split="${esc(k)}/${f}" value="${cs[f] ? cs[f].toLocaleString("es-CO") : ""}" placeholder="0"></label>`;
+  return `<div class="entry ${b.assigned ? "" : "open"}">
+    <p class="eh"><b class="${up ? "pos" : "neg"}">${up ? (changed && b.netoReal > b.neto ? "Te llegaron" : "Te sobran") : (changed && b.netoReal < b.neto ? "Te faltan" : "Te pasaste por")} ${A}${up && changed && b.netoReal > b.neto ? " de más" : ""}</b>${up ? ". Mira qué hacer:" : ". Así se ajusta:"}</p>
+    <div class="eopts" role="group" aria-label="Qué hacer con la diferencia">${opts.map(([m, p, e]) => `<button type="button" data-diff="${esc(k)}" data-to="${m}" aria-pressed="${b.where === m}"><span class="et">${esc(T[m])}${b.suggest === m ? ` <span class="badge pos">sugerido</span>` : ""}</span>${p ? `<span class="ep">${esc(p.charAt(0).toUpperCase() + p.slice(1))}</span>` : ""}${e ? `<span class="ee">${e}</span>` : ""}</button>`).join("")}</div>
+    ${b.where === "custom" ? `<div class="form ecustom">${fld("ti", "Para mí")}${fld("fidu", "A la Fiducuenta")}</div><p class="note">El resto (${COP(b.off - Math.min(b.off, (b.split?.ti || 0) + (b.split?.fidu || 0)))}) va ${b.debts ? "a la deuda que toca" : "al fondo de vivienda"}.</p>` : ""}
+    <p class="note"><b>Por qué lo sugiero:</b> ${why}${up ? "" : " No se tocan arriendo, inicial del apto, celular, abuela, renta, el mínimo de la tarjeta, lo que ya tachaste ni lo que escribiste a mano."}</p>
+    ${b.left >= 1 && changed ? `<p class="note neg">Lo que se puede recortar aquí no alcanza para lo obligatorio: faltan ${COP(b.left)}. ${b.where === "auto" ? "Los repongo con los abonos extra, el ahorro y hasta la mitad de tu «para ti» de cada mes" : "Los descuento de tu «para ti» de los meses siguientes"}. Ojo: esa plata la necesitas ya; antes de prestar, pide plazo para ese pago.</p>` : ""}
+    ${b.assigned ? `<p class="diff-now">${icon("check")} Confirmado. Si cambias el monto, se recalcula.</p>` : `<div class="actions"><button type="button" class="btn sm primary" data-diff="${esc(k)}" data-to="${b.where}" data-ok>Aceptar lo sugerido</button></div>`}
+    ${monthsTable(L, base, k)}</div>`;
+}
+/** Mes a mes: qué cambia en los meses siguientes por esta entrada. */
+function monthsTable(L, base, k) {
+  const ch = (a, b) => Math.abs(a - b) >= 1000, cell = (a, b) => `${COP(Math.round(a))}${ch(a, b) ? `<small class="muted">${a > b ? "+" : "−"}${COP(Math.round(Math.abs(a - b)))}</small>` : ""}`;
+  const rows = L.rows.filter(r => r.ym >= cur && r.ym <= "2028-12").map(r => [r, base.byYM[r.ym]]).filter(([r, b]) => ch(r.ti + r.tiX, b.ti + b.tiX) || ch(r.tot, b.tot) || ch(r.fidu, b.fidu) || ch(r.fv, b.fv));
+  if (!rows.length) return "";
+  const fv = rows.some(([r, b]) => ch(r.fv, b.fv));
+  return `<details data-k="mt-${esc(k)}"><summary>Cómo cambian tus meses (${rows.length})</summary>
+    <p class="muted">Cierre de cada mes con este monto. Debajo, la diferencia frente a que llegara lo del plan. Estimado.</p>
+    <div class="tbl-wrap"><table class="tbl"><thead><tr><th scope="col">Mes</th><th scope="col" class="r">Para ti</th><th scope="col" class="r">Deuda</th><th scope="col" class="r">Fiducuenta</th>${fv ? `<th scope="col" class="r">Vivienda</th>` : ""}</tr></thead><tbody>
+      ${rows.map(([r, b]) => `<tr><td>${esc(r.lab)}</td><td class="r num">${cell(r.ti + r.tiX, b.ti + b.tiX)}</td><td class="r num">${cell(r.tot, b.tot)}</td><td class="r num">${cell(r.fidu, b.fidu)}</td>${fv ? `<td class="r num">${cell(r.fv, b.fv)}</td>` : ""}</tr>`).join("")}</tbody></table></div></details>`;
 }
 function gapBox(it, r) {
   const g = it.gap, d = DEBTS.find(x => x.k === it.debt), S = COP(g.S);
@@ -195,14 +277,17 @@ function gapBox(it, r) {
 }
 function itemRow(it, r) {
   if (it.cov) return `<div class="ck cov${it.done ? " is-done" : ""}">
-    <label class="ckb"><input type="checkbox" data-check="${esc(it.key)}" ${it.done ? "checked" : ""}><span class="lb">${esc(it.l)}<small>Ajuste automático: sale de tu «para ti»</small></span></label>
+    <label class="ckb"><input type="checkbox" data-check="${esc(it.key)}" ${it.done ? "checked" : ""}><span class="lb">${esc(it.l)}<small>Ajuste automático: sale de ${it.covFrom === "ti" ? "tu «para ti»" : it.covFrom === "fidu" ? "tu ahorro del mes" : "el abono extra"}</small></span></label>
+    <span class="am"><span class="num amt-fix">${COP(it.real)}</span></span></div>`;
+  if (it.add) return `<div class="ck cov plus${it.ti ? " me" : ""}${it.done ? " is-done" : ""}">
+    <label class="ckb"><input type="checkbox" data-check="${esc(it.key)}" ${it.done ? "checked" : ""}><span class="lb">${esc(it.l)}<small>${it.cut ? `−⁠${COP(it.cut)} para cubrir lo que faltó` : "Con lo que sobró"}</small></span></label>
     <span class="am"><span class="num amt-fix">${COP(it.real)}</span></span></div>`;
   return itemRowBase(it) + (it.gap ? gapBox(it, r) : "");
 }
 function itemRowBase(it) {
   return `<div class="ck${it.ti ? " me" : ""}${it.x ? " info" : ""}${it.done ? " is-done" : ""}">
-    <label class="ckb"><input type="checkbox" data-check="${esc(it.key)}" ${it.done ? "checked" : ""}><span class="lb">${lbl(it.l)}${it.x ? `<small>Sale de plata ya guardada${it.auto ? ` · guardaste ${COP(Math.abs(it.auto))} ${it.auto < 0 ? "menos" : "más"}` : ""}</small>` : ""}${it.cut ? `<small class="neg">−${COP(it.cut)} para cubrir lo que faltó</small>` : ""}</span></label>
-    <span class="am">${it.delta ? `<s class="num">${COP(it.a)}</s>` : ""}<button type="button" class="amt-btn num" data-edit-amt="${esc(it.key)}" data-plan="${it.a}" data-real="${it.base ?? it.real}" title="Pagué otro monto">${COP(it.real)}</button>${it.base !== it.a ? `<button type="button" class="x" data-amt-reset="${esc(it.key)}" aria-label="Volver al monto del plan">${icon("x")}</button>` : ""}</span>
+    <label class="ckb"><input type="checkbox" data-check="${esc(it.key)}" ${it.autocut ? `data-freeze="${Math.round(it.base)}"` : ""} ${it.done ? "checked" : ""}><span class="lb">${lbl(it.l)}${it.autocut ? `<small class="neg">Ajuste automático: −⁠${COP(it.autocut)}</small>` : ""}${it.x ? `<small>Sale de plata ya guardada${it.auto ? ` · guardaste ${COP(Math.abs(it.auto))} ${it.auto < 0 ? "menos" : "más"}` : ""}</small>` : ""}${it.cut ? `<small class="neg">−⁠${COP(it.cut)} para cubrir lo que faltó</small>` : ""}</span></label>
+    <span class="am">${it.delta ? `<s class="num">${COP(it.a)}</s>` : ""}<button type="button" class="amt-btn num" data-edit-amt="${esc(it.key)}" data-plan="${it.a}" data-real="${Math.round(it.base ?? it.real)}" title="Pagué otro monto">${COP(it.real)}</button>${it.edited ? `<button type="button" class="x" data-amt-reset="${esc(it.key)}" aria-label="Volver al monto del plan">${icon("x")}</button>` : ""}</span>
   </div>`;
 }
 function lbl(s) {

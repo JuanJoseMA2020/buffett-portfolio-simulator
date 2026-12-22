@@ -150,4 +150,4 @@ export function notYet(where) {
 }
 
 // Versión visible de la app: sirve para saber si el teléfono ya tiene la última.
-export const APP_VERSION = "2026.12.20c";
+export const APP_VERSION = "2026.12.22";

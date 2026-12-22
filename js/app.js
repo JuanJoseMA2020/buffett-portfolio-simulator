@@ -64,7 +64,11 @@ function onCheck(e) {
   const c = e.target.closest("input[data-check]");
   if (!c) return;
   const k = c.dataset.check, on = c.checked, y = window.scrollY;
-  saveRecords(r => { if (on) r.checks[k] = 1; else delete r.checks[k]; });
+  const fz = c.dataset.freeze; // monto que el sistema recortó: al tacharlo queda fijo
+  saveRecords(r => {
+    if (on) { r.checks[k] = fz ? 2 : 1; if (fz) r.amt[k] = +fz; }
+    else { if (r.checks[k] === 2) delete r.amt[k]; delete r.checks[k]; }
+  });
   route();
   window.scrollTo(0, y);
 }

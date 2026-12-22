@@ -22,7 +22,7 @@ function histDetail(r) {
   return `<div class="rows">
     ${r.blocks.map(b => `<div class="row"><span>+ ${esc(b.tit)} <small>${esc(b.f)}</small></span><span class="v num">${r1000(b.netoReal)}</span></div>`).join("")}
     ${Object.entries(by).filter(([g]) => g !== "ti").map(([g, v]) => `<div class="row"><span>− ${esc(GROUPS[g])}</span><span class="v num">${r1000(v)}</span></div>`).join("")}
-    <div class="row total"><span>Para ti</span><span class="v num">${r1000(r.ti)}</span></div>
+    <div class="row total"><span>Para ti</span><span class="v num">${r1000(r.ti + r.tiX)}</span></div>
     <div class="row"><span><small>Saldos · deuda ${mm(r.tot)} · vivienda ${mm(r.fv)} · Fiducuenta ${mm(r.fidu)} · cesantías ${mm(r.ces)} · Mutuo ${mm(r.mutuo)} · FEBANC ${mm(r.feb)} · SVA ${mm(r.sva)}</small></span><span></span></div>
     <div class="row"><span><a href="#mes?ym=${r.ym}">Abrir ${esc(r.lab.toLowerCase())} en Mes a mes</a></span><span></span></div></div>`;
 }
@@ -39,7 +39,7 @@ export function render() {
     <div class="mm-list">${rows.map(r => {
       const pa = (r.apto || []).reduce((s, a) => s + a[1], 0), free = r.fv + r.fidu + (r.ym >= "2029-04" ? r.mutuo : 0) + r.svaFree + (r.inv || 0);
       return `<details class="mmr${r.ym === today ? " now" : ""}"><summary><span><b>${esc(ymLong(r.ym))}</b> ${r.src === "plan" ? `<span class="badge">plan</span>` : ""}${phaseTag(r)}
-        <small>Para ti ${mm(r.ti)}${pa ? ` · apto ${mm(pa)}` : ""}${r.tot >= 1 ? ` · debes ${mm(r.tot)}` : ""}${r.invest ? ` · inviertes ${mm(r.invest)}` : r.paused ? " · inversión en pausa" : ""}</small></span>
+        <small>Para ti ${mm(r.ti + r.tiX)}${pa ? ` · apto ${mm(pa)}` : ""}${r.tot >= 1 ? ` · debes ${mm(r.tot)}` : ""}${r.invest ? ` · inviertes ${mm(r.invest)}` : r.paused ? " · inversión en pausa" : ""}</small></span>
         <span class="mv num">${mm(free)}<small>libre</small></span></summary>${r.src === "plan" ? histDetail(r) : monthDetail(r)}</details>`;
     }).join("")}</div>`);
 }

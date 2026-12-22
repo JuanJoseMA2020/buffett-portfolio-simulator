@@ -64,6 +64,7 @@ export function groupOf(it) {
 export const GROUPS = { fijos: "Gastos fijos", deudas: "Deudas", ahorro: "Ahorro y reservas", apto: "Apartamento", ti: "Para ti" };
 const isFidu = it => !it.ti && /Fiducuenta/.test(it.l);
 const isMutX = it => /^Mutuo: aporte extraordinario/.test(it.l);
+const isFV = it => /^Fondo (vivienda|para la hipoteca)/.test(it.l);
 const nomSum = (nom, re) => (nom || []).filter(([c]) => re.test(c)).reduce((s, [, v]) => s + v, 0);
 
 /** Meta del fondo de emergencias: máx(4 M, k × 50 % de la nómina base). k = 0 antes de mar 2028, 3 en 2028, luego `months`. */
@@ -97,21 +98,60 @@ export function links(plan) {
 /** Lo que una entrada ya repartió: ítems normales + lo que pusiste de la quincena en pagos con plata guardada. */
 export const usedOf = b => b.items.reduce((s, i) => s + (i.x ? i.fromQ || 0 : i.real), 0);
 /** Ajustes que el motor hizo solo y aún no confirmas (diferencias de plata y pagos que quedaron cortos). */
-export const pendingAdjust = row => (row?.blocks || []).reduce((n, b) => n + (Math.abs(b.rest) >= 1 && !b.assigned ? 1 : 0) + b.items.filter(i => i.gap && !i.gap.chosen).length, 0);
+export const pendingAdjust = row => (row?.blocks || []).reduce((n, b) => n + (Math.abs(b.off) >= 1 && !b.assigned ? 1 : 0) + b.items.filter(i => i.gap && !i.gap.chosen).length, 0);
 export const COVER = ["ti", "next", "fidu", "none"];
 
+// ------------------------------------------------------------------ una entrada llegó distinta: cómo se reparte o se recorta
+// Sobra (tu regla): con deudas, 50 % a la deuda que toca, 20 % a la Fiducuenta y 30 % para ti;
+// sin deudas, 50 % al fondo de vivienda, 30 % para ti y 20 % a la Fiducuenta (o al Mutuo si el fondo ya está lleno).
+export const PLUS = ["regla", "deuda", "ti", "fidu", "fv", "custom"], MINUS = ["auto", "deuda", "ti", "next", "fidu"];
+export const TAJADA_MIN = 1e6; // tu piso del «para ti» en bono y primas cuando llegan más bajos (Especificación, «Si el bono sale distinto»)
+const ADD = { tc: 0, c3: 1, c2: 2, c1: 3, fidu: 4, ti: 5, fv: 6, mut: 7 };
+/** Reparte lo que sobró: { deuda, fidu, ti, fv, mut } suma exactamente S. `back`: parte que debía ir a la deuda (cuota más baja). */
+export function splitPlus(S, mode, { debts, fundFull, custom = {}, back = 0 }) {
+  const o = { deuda: 0, fidu: 0, ti: 0, fv: 0, mut: 0 }, save = debts ? "deuda" : "fv";
+  if (mode === "custom") { o.ti = Math.min(S, custom.ti || 0); o.fidu = Math.min(S - o.ti, custom.fidu || 0); o[save] = S - o.ti - o.fidu; return o; }
+  if (mode === "deuda") { o[save] = S; return o; }
+  if (mode !== "regla") { o[mode] = S; return o; }
+  const b = debts ? Math.min(S, back) : 0, R = S - b, half = Math.round(0.5 * R), fifth = Math.round(0.2 * R);
+  o[save] = half + b; o[debts || !fundFull ? "fidu" : "mut"] = fifth; o.ti = R - half - fifth;
+  return o;
+}
+/** Recorta S de los rubros que se pueden mover. caps: [{ i, kind: ti|deuda|ahorro|reserva, a, rank }]. Devuelve { cut: {i: monto}, left }. */
+export function cutMinus(S, mode, caps, { debts, lump, back = 0 }) {
+  const cut = {}, room = c => c.a - (cut[c.i] || 0);
+  let left = S;
+  const take = (list, max = Infinity) => { for (const c of list) { const u = Math.min(room(c), left, max); if (u > 0) { cut[c.i] = (cut[c.i] || 0) + u; left -= u; max -= u; } } };
+  const of = k => caps.filter(c => c.kind === k).sort((x, y) => x.rank - y.rank), sum = l => l.reduce((t, c) => t + room(c), 0);
+  if (mode === "next" || mode === "fidu") return { cut, left };
+  if (back) take(of("deuda"), Math.min(left, back));
+  if (mode === "ti") { take(of("ti")); return { cut, left }; }
+  if (mode === "deuda") take(of("deuda"));
+  else if (debts) {
+    const T = sum(of("ti")), floor = lump ? Math.min(T, TAJADA_MIN) : T / 2; // primero tu parte, sin dejarla en cero
+    take(of("ti"), Math.round(T - floor)); take(of("deuda"));
+  } else {
+    // sin deudas: se recorta en proporción a la ley (30 para ti; el ahorro pone el resto)
+    const ti = sum(of("ti")), ah = sum(of("ahorro")), x = Math.min(left, ti + ah);
+    if (ti + ah > 0) take(of("ti"), Math.round(x * ti / (ti + ah)));
+  }
+  take(of("ahorro")); take(of("ti")); take(of("deuda")); take(of("reserva"));
+  return { cut, left };
+}
+
 // ------------------------------------------------------------------ registros del usuario
-export const EMPTY = () => ({ v: 1, checks: {}, amt: {}, nom: {}, neto: {}, diff: {}, cover: {}, extra: [], bal: {}, rates: {}, params: { investShare: 100, fundMonths: 6, entrega: "2029-12", pause: 0 } });
+export const EMPTY = () => ({ v: 1, checks: {}, amt: {}, nom: {}, neto: {}, diff: {}, split: {}, cover: {}, extra: [], bal: {}, rates: {}, params: { investShare: 100, fundMonths: 6, entrega: "2029-12", pause: 0 } });
 const isYM = v => /^\d{4}-\d{2}$/.test(v);
 const num = v => (Number.isFinite(+v) ? +v : 0);
 /** Valida lo guardado en el dispositivo (o un respaldo) y descarta lo que no cumpla el esquema. */
 export function sanitizeRecords(o) {
   const r = EMPTY(); if (!o || typeof o !== "object") return r;
-  const keyOK = k => typeof k === "string" && k.length < 40 && /^\d{4}-\d{2}\|\d+(\|c?\d+)?$/.test(k);
-  for (const [k, v] of Object.entries(o.checks || {})) if (keyOK(k) && v) r.checks[k] = 1;
+  const keyOK = k => typeof k === "string" && k.length < 40 && /^\d{4}-\d{2}\|\d+(\|[ca]?\d+)?$/.test(k);
+  for (const [k, v] of Object.entries(o.checks || {})) if (keyOK(k) && v) r.checks[k] = v === 2 ? 2 : 1; // 2 = tachado con el monto que el sistema ajustó
   for (const [k, v] of Object.entries(o.amt || {})) if (keyOK(k) && Number.isFinite(+v) && +v >= 0) r.amt[k] = Math.round(+v);
   for (const [k, v] of Object.entries(o.neto || {})) if (keyOK(k) && Number.isFinite(+v) && +v >= 0) r.neto[k] = Math.round(+v);
-  for (const [k, v] of Object.entries(o.diff || {})) if (keyOK(k) && ["ti", "deuda", "fidu", "next"].includes(v)) r.diff[k] = v;
+  for (const [k, v] of Object.entries(o.diff || {})) if (keyOK(k) && (PLUS.includes(v) || MINUS.includes(v))) r.diff[k] = v;
+  for (const [k, v] of Object.entries(o.split || {})) if (keyOK(k) && v && typeof v === "object") r.split[k] = { ti: Math.max(0, Math.round(num(v.ti))), fidu: Math.max(0, Math.round(num(v.fidu))) };
   for (const [k, v] of Object.entries(o.cover || {})) if (keyOK(k) && COVER.includes(v)) r.cover[k] = v;
   for (const [k, v] of Object.entries(o.nom || {})) if (keyOK(k) && Array.isArray(v)) r.nom[k] = v.slice(0, 30).filter(x => Array.isArray(x) && typeof x[0] === "string").map(([c, a]) => [c.slice(0, 80), Math.round(num(a))]);
   r.extra = (Array.isArray(o.extra) ? o.extra : []).slice(0, 500).filter(x => x && isYM(x.ym) && ["abono", "fidu", "mutuo"].includes(x.kind))
@@ -148,11 +188,15 @@ export function run(plan, rec, opt = {}) {
   let prev = { bal: Object.fromEntries(DEBTS.map(d => [d.k, d.start])), plan: Object.fromEntries(DEBTS.map(d => [d.k, d.start])), fidu: 0, tot: DEBT_START };
   const rows = [];
   const LK = links(plan);
+  // «La deuda que toca»: la que tu plan termina primero; si dos terminan el mismo mes, la de tasa más alta.
+  const endOf = k => M.find(m => m.d[k] === 0)?.id || "9999";
+  const order = [...DEBTS].sort((a, b) => endOf(a.k).localeCompare(endOf(b.k)) || b.ea - a.ea);
+  const eff = {}; // monto real de cada ítem ya calculado (con recortes automáticos), para los pagos que dependen de él
   let carry = []; // coberturas pendientes: { ym, a, debt, from, label, rolls }
   const labOf = ym => { const m = M.find(x => x.id === ym); return m ? m.lab.replace(/ \d+$/, "").toLowerCase() : ym; };
 
   const extrasOf = ym => rec.extra.filter(x => x.ym === ym);
-  const lastCuota = Object.fromEntries(DEBTS.map(d => [d.k, 0])); // última cuota por nómina de cada crédito (mensual)
+  const lastCuota = Object.fromEntries(DEBTS.map(d => [d.k, 0])); // cuota normal por nómina de cada crédito (al mes); la última del plan es más chica porque solo queda un pedazo
 
   // -------- meses con plan detallado (dic 2026 – dic 2028)
   for (const [mi, mo] of M.entries()) {
@@ -160,9 +204,19 @@ export function run(plan, rec, opt = {}) {
     const pay = Object.fromEntries(DEBTS.map(d => [d.k, 0])); // pagos de más (+) o de menos (−) frente al plan
     const planAbono = Object.fromEntries(DEBTS.map(d => [d.k, 0])); // abonos (no cuotas) que el plan hace este mes
     let colilla = false;
-    for (const d of DEBTS) if (d.nom) { const c = -mo.blocks.reduce((s, b) => s + nomSum(b.nom, d.nom), 0); if (c > 0) lastCuota[d.k] = c; }
-    let tiDelta = 0, loose = 0, checked = 0, total = 0, recorded = false;
-    const gaps = [];
+    for (const d of DEBTS) if (d.nom) { const c = -mo.blocks.reduce((s, b) => s + nomSum(b.nom, d.nom), 0); lastCuota[d.k] = Math.max(lastCuota[d.k], c); }
+    let tiDelta = 0, tiXDelta = 0, checked = 0, total = 0, recorded = false; // tiX: tu tajada de bono, primas y cesantías
+    const tiXPlan = mo.blocks.filter(b => !isNomina(b)).reduce((s, b) => s + b.items.filter(i => i.ti).reduce((y, i) => y + i.a, 0), 0);
+    const gaps = [], pools = [], coverNow = []; // pools: plata que va «a la deuda que toca»; se reparte al final del mes
+    let fiduLeft = Math.max(0, prev.fidu);
+    const debts = prev.tot >= 1, half = mo.law ? mo.law.N / 2 : 0, T = fundTarget(ym, half, fMonths);
+    /** Renglón nuevo dentro de la entrada: a dónde va lo que sobró. */
+    const addItem = (b, to, a) => {
+      const d = DEBTS.find(x => x.k === to), key = `${b.key}|a${ADD[to]}`;
+      const l = d ? `Abono extra ${d.al}` : { fidu: "Guardar en la Fiducuenta", ti: "Para ti (de lo que sobró)", fv: "Fondo de vivienda", mut: "Mutuo: aporte extraordinario" }[to];
+      const it = { id: `add-${to}`, l, a: 0, base: a, real: a, delta: 0, key, done: !!rec.checks[key], add: to, ti: to === "ti" ? 1 : undefined, group: d ? "deudas" : to === "ti" ? "ti" : "ahorro", debt: d ? to : null, auto: 0, derived: 0, fromQ: 0, autocut: 0 };
+      b.items = [...b.items, it]; return it;
+    };
     const blocks = mo.blocks.map((b, bi) => {
       const bk = blockKey(mo, bi);
       let netoReal = b.neto;
@@ -175,65 +229,102 @@ export function run(plan, rec, opt = {}) {
         md += -(sum(realNom, /^Mutuo/) - sum(planNom, /^Mutuo/)) * 1.5;
         feb += -(sum(realNom, /^Ahorro FEBANC/) - sum(planNom, /^Ahorro FEBANC/));
       } else if (!isNomina(b) && rec.neto[bk] != null) { netoReal = rec.neto[bk]; recorded = true; }
-      let itemsDelta = 0;
-      const items = b.items.map((it, ii) => {
-        const key = itemKey(mo, bi, ii), done = !!rec.checks[key], dk = debtOf(it), srcs = LK.target[key];
-        let real = rec.amt[key] ?? it.a, auto = 0, derived = 0, gap = null;
-        if (srcs) {
-          // Pago hecho con plata guardada antes: si guardaste distinto, el pago cambia (o hay que completarlo).
-          derived = srcs.reduce((s, k) => s + ((rec.amt[k] ?? LK.planA[k]) - LK.planA[k]), 0);
-          if (rec.amt[key] == null) {
-            if (dk && it.x) { real = it.a + derived; auto = derived; } // el abono sale solo de lo guardado: baja con ello
-            else if (dk) pay[dk] += derived; // el pago mezcla lo guardado y la quincena: la parte de la quincena no cambia
-            else if (derived > 0) fd += derived; // sobró de lo apartado: queda ahorrado
-            if (derived <= -1) gap = { key, S: -derived, debt: dk, l: it.l };
+      if (isNomina(b) && !rec.nom[bk] && rec.neto[bk] != null) { netoReal = rec.neto[bk]; recorded = true; }
+      // Cuota de créditos por nómina que cambió en la colilla: esa parte de la diferencia es de la deuda.
+      const dCuota = isNomina(b) && rec.nom[bk] ? DEBTS.reduce((s, d) => s + (d.nom ? -(nomSum(rec.nom[bk], d.nom) - nomSum(b.nom, d.nom)) : 0), 0) : 0;
+      /** Calcula los ítems con los recortes automáticos dados. No toca nada fuera del bloque. */
+      const build = cuts => {
+        let itemsDelta = 0;
+        const items = b.items.map((it, ii) => {
+          const key = itemKey(mo, bi, ii), dk = debtOf(it), srcs = LK.target[key], edited = rec.amt[key] != null, autocut = cuts[ii] || 0;
+          let real = (rec.amt[key] ?? it.a) - autocut, auto = 0, derived = 0;
+          if (srcs) {
+            // Pago hecho con plata guardada antes: si guardaste distinto, el pago cambia (o hay que completarlo).
+            derived = srcs.reduce((s, k) => s + ((eff[k] ?? rec.amt[k] ?? LK.planA[k]) - LK.planA[k]), 0);
+            if (!edited && dk && it.x) { real = it.a + derived; auto = derived; } // el abono sale solo de lo guardado: baja con ello
           }
+          const delta = real - it.a;
+          const fromQ = it.x && edited ? real - (it.a + derived) : 0; // en un pago con plata guardada: lo que pusiste (+) o devolviste (−) de la quincena
+          itemsDelta += it.x ? fromQ : delta - auto;
+          eff[key] = real;
+          return { ...it, key, base: real, real, delta, done: !!rec.checks[key], group: groupOf(it), debt: dk, auto, derived, fromQ, edited, autocut };
+        });
+        // Entrada que solo existe para guardar (p. ej. «Plata que apartaste»): lo que guardas ES lo que hay.
+        const pass = b.items.length && b.items.every((_, ii) => LK.source[itemKey(mo, bi, ii)]);
+        if (pass && !isNomina(b) && rec.neto[bk] == null) netoReal = b.neto + itemsDelta;
+        return { items, pass, rest: netoReal - b.neto - itemsDelta };
+      };
+      let { items, pass, rest } = build({});
+      // Lo que llegó de más o de menos y no repartiste a mano: el motor lo reparte (o lo recorta) solo y te lo muestra.
+      const off = Math.abs(rest) >= 1 ? rest : 0, lump = !isNomina(b), income = netoReal - b.neto;
+      const tiMonth = mo.ti + tiDelta + tiXPlan + tiXDelta;
+      const suggest = off >= 0
+        ? (pass ? "deuda" : income >= 1 ? "regla" : "ti")               // llegó más → tu regla; gastaste menos → se queda contigo
+        : (income <= -1 ? "auto" : tiMonth >= -off ? "ti" : "next");      // llegó menos → recorte; gastaste más → tu «para ti»
+      const valid = (off >= 0 ? PLUS : MINUS).includes(rec.diff[bk]) && !(off > 0 && debts && rec.diff[bk] === "fv");
+      const where = valid ? rec.diff[bk] : suggest;
+      let split = null, left = 0, fromFidu = 0;
+      if (off > 0) {
+        split = splitPlus(off, where, { debts, fundFull: prev.fidu >= T, custom: rec.split[bk], back: Math.max(0, -dCuota) });
+      } else if (off < 0) {
+        // Rubros que se pueden mover. No se tocan: arriendo, inicial del apto, celular, abuela, mínimo de la tarjeta, renta,
+        // lo que escribiste a mano ni lo que ya tachaste.
+        const caps = [];
+        items.forEach((it, i) => {
+          if (it.x || it.edited || it.done || it.real < 1 || /^Pagar la tarjeta|^Apartado para la renta/.test(it.l)) return;
+          const kind = it.ti ? "ti" : it.debt ? "deuda" : LK.source[it.key] ? "reserva" : isFidu(it) || isMutX(it) || isFV(it) || /^Bolsillos/.test(it.l) ? "ahorro" : null;
+          if (kind) caps.push({ i, kind, a: it.real, rank: it.debt ? rateOf(DEBTS.find(d => d.k === it.debt), ym) : i }); // abonos: se recorta primero la deuda más barata
+        });
+        const c = cutMinus(-off, where, caps, { debts, lump, back: Math.max(0, dCuota) });
+        if (Object.keys(c.cut).length) ({ items, rest } = build(c.cut));
+        left = c.left;
+        if (where === "fidu") { fromFidu = Math.min(fiduLeft, left); fiduLeft -= fromFidu; fd -= fromFidu; left -= fromFidu; }
+        if (left >= 1) {
+          const c0 = { a: left, debt: null, from: ym, label: `Reponer lo que faltó en ${labOf(ym)}`, rolls: 0, mix: where === "auto" };
+          if (where === "next") carry.push({ ...c0, ym: nextYM }); else coverNow.push({ ...c0, ym });
         }
-        const delta = real - it.a;
-        total++; if (done) checked++;
-        if (rec.amt[key] != null) recorded = true;
-        if (dk) { pay[dk] += delta; planAbono[dk] += it.a; }
-        else if (isFidu(it)) fd += delta;
-        else if (isMutX(it)) md += delta;
-        else if (it.ti) tiDelta += delta;
-        if (!it.x) itemsDelta += delta - auto;
-        const fromQ = it.x && rec.amt[key] != null ? real - (it.a + derived) : 0; // en un pago con plata guardada: lo que pusiste (+) o devolviste (−) de la quincena
-        if (it.x) itemsDelta += fromQ;
-        if (gap) gaps.push(gap);
-        return { ...it, key, base: real, real, delta, done, group: groupOf(it), debt: dk, auto, derived, fromQ };
-      });
-      // Entrada que solo existe para guardar (p. ej. «Plata que apartaste»): lo que guardas ES lo que hay.
-      if (!isNomina(b) && rec.neto[bk] == null && b.items.length && b.items.every((_, ii) => LK.source[itemKey(mo, bi, ii)])) netoReal = b.neto + itemsDelta;
-      // Lo que llegó de más o de menos y no se repartió: va a donde elegiste. Si no eligiste, el motor sugiere:
-      // falta → tu «para ti» de este mes si alcanza, si no el del mes siguiente (y así, hasta cubrirlo).
-      const rest = netoReal - b.neto - itemsDelta;
-      // Si sobra, la plata se quedó contigo (para ti) y se aconseja abonarla o ahorrarla; si falta, se cubre.
-      const suggest = rest >= 0 ? "ti" : (mo.ti + tiDelta >= -rest ? "ti" : "next");
-      const advice = rest >= 1 ? (prev.tot >= 1 ? "deuda" : "fidu") : suggest;
-      const where = rec.diff[bk] || suggest;
-      if (Math.abs(rest) >= 1) {
-        if (where === "deuda") { const alive = DEBTS.find(d => prev.bal[d.k] > 0); if (alive) pay[alive.k] += rest; else fd += rest; }
-        else if (where === "fidu") fd += rest;
-        else if (where === "next" && rest < 0) carry.push({ ym: nextYM, a: -rest, debt: null, from: ym, label: `Reponer lo que faltó en ${labOf(ym)}`, rolls: 0 });
-        else tiDelta += rest;
       }
-      return { ...b, bi, key: bk, netoReal, rest, where, suggest, advice, items, assigned: Math.abs(rest) < 1 || !!rec.diff[bk] };
+      // efectos en deudas y bolsas
+      for (const it of items) {
+        total++; if (it.done) checked++;
+        if (it.edited) recorded = true;
+        if (it.derived && !it.edited && LK.target[it.key]) {
+          if (it.debt && !it.x) pay[it.debt] += it.derived; // el pago mezcla lo guardado y la quincena: la parte de la quincena no cambia
+          else if (!it.debt && it.derived > 0) fd += it.derived; // sobró de lo apartado: queda ahorrado
+          if (it.derived <= -1) gaps.push({ key: it.key, S: -it.derived, debt: it.debt, l: it.l });
+        }
+        if (it.debt) { pay[it.debt] += it.delta; planAbono[it.debt] += it.a; }
+        else if (isFidu(it)) fd += it.delta;
+        else if (isMutX(it)) md += it.delta;
+        else if (isFV(it)) fvd += it.delta;
+        else if (it.ti) { if (lump) tiXDelta += it.delta; else tiDelta += it.delta; }
+      }
+      const out = { ...b, bi, key: bk, netoReal, off, rest, where, suggest, split, left, fromFidu, debts, items, assigned: !off || valid };
+      if (split) {
+        rest = out.rest = 0;
+        if (split.deuda) pools.push({ b: out, a: split.deuda });
+        if (split.fidu) { fd += split.fidu; addItem(out, "fidu", split.fidu); }
+        if (split.mut) { md += split.mut; addItem(out, "mut", split.mut); }
+        if (split.fv) { fvd += split.fv; addItem(out, "fv", split.fv); }
+        if (split.ti) { if (lump) tiXDelta += split.ti; else tiDelta += split.ti; addItem(out, "ti", split.ti); }
+        total += out.items.length - items.length; checked += out.items.filter(i => i.add && i.done).length;
+      }
+      return out;
     });
     for (const x of extrasOf(ym)) { recorded = true; if (x.kind === "abono" && x.debt) pay[x.debt] += x.a; else if (x.kind === "fidu") fd += x.a; else if (x.kind === "mutuo") md += x.a; }
 
     // Coberturas: lo que faltó en un pago se cubre de donde elegiste (o de donde sugiere el motor).
-    const coverNow = [];
     for (const g of gaps) {
-      const tiNow = mo.ti + tiDelta, rNext = g.debt ? rateOf(DEBTS.find(d => d.k === g.debt), nextYM) : 0;
-      const opts = { ti: tiNow >= g.S, next: !!g.debt, fidu: prev.fidu >= g.S, none: !!g.debt };
-      const suggest = opts.ti ? "ti" : g.debt && nextPlanTi >= g.S * (1 + rNext) ? "next" : opts.fidu ? "fidu" : g.debt ? "next" : "ti";
+      const tiNow = mo.ti + tiDelta + tiXPlan + tiXDelta, rNext = g.debt ? rateOf(DEBTS.find(d => d.k === g.debt), nextYM) : 0;
+      const opts = { ti: tiNow >= g.S, next: !!g.debt, fidu: fiduLeft >= g.S, none: !!g.debt };
+      const suggest = opts.ti ? "ti" : g.debt && nextPlanTi / 2 >= g.S * (1 + rNext) ? "next" : opts.fidu ? "fidu" : g.debt ? "none" : "ti"; // si te dejaría sin más de la mitad del mes, mejor que lo absorba la deuda
       let choice = rec.cover[g.key] || suggest;
       if (!opts[choice] && choice !== "ti") choice = suggest;
       const d = g.debt ? DEBTS.find(x => x.k === g.debt) : null;
       const label = d ? `Cubrir lo que faltó ${d.al} (${labOf(ym)})` : `Completar lo que faltó de lo apartado (${labOf(ym)})`;
       if (choice === "ti") coverNow.push({ ym, a: g.S, debt: g.debt, from: ym, label, rolls: 0 });
       else if (choice === "next") carry.push({ ym: nextYM, a: g.S * (1 + rNext), debt: g.debt, from: ym, label, rolls: 0 });
-      else if (choice === "fidu") { fd -= g.S; if (g.debt) pay[g.debt] += g.S; }
+      else if (choice === "fidu") { fd -= g.S; fiduLeft -= g.S; if (g.debt) pay[g.debt] += g.S; }
       const it = blocks.flatMap(b => b.items).find(x => x.key === g.key);
       if (it) it.gap = { S: g.S, choice, suggest, chosen: !!rec.cover[g.key], opts, tiNow, nextYM, nextA: g.S * (1 + rNext), fidu: prev.fidu };
     }
@@ -242,18 +333,27 @@ export function run(plan, rec, opt = {}) {
     carry = carry.filter(c => c.ym !== ym);
     for (const c of due) {
       let left = c.a;
-      for (const b of blocks) {
-        for (let i = 0; i < b.items.length && left >= 1; i++) {
-          const it = b.items[i]; if (!it.ti || it.real < 1) continue;
-          const take = Math.min(it.real, left);
-          it.real -= take; it.delta = it.real - it.a; it.cut = (it.cut || 0) + take;
-          const n = b.items.filter(x => x.cov).length, key = `${b.key}|c${n}`, done = !!rec.checks[key];
-          b.items.splice(i, 0, { id: "cov", l: c.label, a: 0, base: take, real: take, delta: 0, key, done, cov: c, group: c.debt ? "deudas" : "fijos", debt: c.debt });
-          total++; if (done) checked++;
-          i++; left -= take; tiDelta -= take; if (c.debt) pay[c.debt] += take;
+      // De dónde sale: si es un recorte automático, primero los abonos extra y el ahorro de la nómina, y tu «para ti» solo
+      // hasta la mitad (lo demás sigue el mes siguiente). Si es una cobertura tuya, de tu «para ti».
+      const free = it => !it.x && !it.add && !it.cov && !it.edited && !it.done;
+      const steps = c.mix ? [it => it.debt && free(it) && !/^Pagar la tarjeta/.test(it.l), it => isFidu(it) && free(it), it => it.ti] : [it => it.ti];
+      steps.forEach((ok, si) => {
+        for (const b of blocks) {
+          if (c.mix && !isNomina(b)) continue;
+          for (let i = 0; i < b.items.length && left >= 1; i++) {
+            const it = b.items[i]; if (!ok(it) || it.real < 1) continue;
+            const take = Math.min(left, c.mix && it.ti && c.rolls < 12 ? Math.floor(it.real / 2) : it.real); if (take < 1) continue;
+            it.real -= take; it.delta = it.real - it.a;
+            if (it.ti) it.cut = (it.cut || 0) + take; else { it.autocut += take; it.base = it.real; }
+            const n = b.items.filter(x => x.cov).length, key = `${b.key}|c${n}`, done = !!rec.checks[key];
+            b.items.splice(i, 0, { id: "cov", l: c.label, a: 0, base: take, real: take, delta: 0, key, done, cov: c, covFrom: it.ti ? "ti" : it.debt || "fidu", group: c.debt ? "deudas" : "fijos", debt: c.debt, auto: 0, derived: 0, fromQ: 0, autocut: 0 });
+            total++; if (done) checked++;
+            i++; left -= take;
+            if (it.ti) { if (isNomina(b)) tiDelta -= take; else tiXDelta -= take; } else if (it.debt) pay[it.debt] -= take; else fd -= take;
+            if (c.debt) pay[c.debt] += take;
+          }
         }
-        if (left < 1) break;
-      }
+      });
       if (left >= 1) {
         if (c.rolls < 12) carry.push({ ...c, ym: nextYM, a: left * (1 + (c.debt ? rateOf(DEBTS.find(d => d.k === c.debt), nextYM) : 0)), rolls: c.rolls + 1 });
         else if (!c.debt) tiDelta -= left; // tras un año sin «para ti» suficiente, queda como faltante del mes
@@ -262,39 +362,73 @@ export function run(plan, rec, opt = {}) {
 
     // Bola de nieve: si una deuda quedó debiendo más que en el plan, los abonos grandes de este mes
     // (bono, primas) van primero a ella, en el orden del plan (tarjeta, Crédito 3, Crédito 2, Crédito 1).
+    const moves = []; // abonos que cambian de deuda: { from, to, a }
+    const snow = {};
     for (const a of DEBTS) {
       // Lo que falta para volver al plan, descontando lo que ya se cubre este mes (coberturas, abonos extra).
       let owe = (prev.bal[a.k] - prev.plan[a.k]) * (1 + rateOf(a, ym)) - Math.max(0, pay[a.k]);
       for (const b of DEBTS) {
         if (owe <= 0 || b === a || planAbono[b.k] <= 0) continue;
         const x = Math.min(owe, planAbono[b.k] + Math.min(0, pay[b.k]));
-        if (x > 0) { pay[a.k] += x; pay[b.k] -= x; planAbono[b.k] -= x; owe -= x; }
+        if (x > 0) { pay[a.k] += x; pay[b.k] -= x; planAbono[b.k] -= x; owe -= x; snow[a.k] = (snow[a.k] || 0) + x; if (x >= 1) moves.push({ from: b.k, to: a.k, a: x, why: "owe" }); }
       }
     }
     // Una deuda que el plan ya daba por pagada sigue cobrando su cuota por nómina (si no registraste la colilla).
     for (const d of DEBTS) if (!colilla && prev.plan[d.k] === 0 && prev.bal[d.k] > 0 && lastCuota[d.k]) {
-      const c = Math.min(prev.bal[d.k], lastCuota[d.k]); pay[d.k] += c; tiDelta -= c;
+      // Esa cuota ya no estaba en el plan: sale de los abonos extra de este mes y, si no alcanzan, de tu «para ti».
+      let c = Math.max(0, Math.min(prev.bal[d.k], lastCuota[d.k]) - (snow[d.k] || 0));
+      for (const b of DEBTS) { const x = Math.min(c, Math.max(0, planAbono[b.k] + Math.min(0, pay[b.k]))); if (b !== d && x > 0) { pay[b.k] -= x; pay[d.k] += x; planAbono[b.k] -= x; c -= x; } }
+      c = Math.max(0, c - (mo.fidm || 0)); // lo que iba a la Fiducuenta este mes también paga la deuda (ver «cover» abajo)
+      pay[d.k] += c; tiDelta -= c;
     }
     // deudas
-    const bal = {}, planBal = mo.d;
-    let freed = 0;
+    const bal = {}, planBal = mo.d, over = {};
+    let freed = 0, int = 0;
     for (const d of DEBTS) {
       const r = rateOf(d, ym), rp = mRate(d.ea);
+      int += prev.bal[d.k] * r;
       dd[d.k] = dd[d.k] * (1 + r) + prev.plan[d.k] * (r - rp) - pay[d.k];
       let b = planBal[d.k] + dd[d.k];
       const snap = rec.bal[ym]?.[d.k];
       if (snap != null) { b = snap; dd[d.k] = b - planBal[d.k]; }
-      if (b < 0) { freed += -b; dd[d.k] = -planBal[d.k]; b = 0; }
+      if (b < 0) { over[d.k] = -b; dd[d.k] = -planBal[d.k]; b = 0; }
       if (b < 1) { dd[d.k] -= b; b = 0; } // residuos de decimales: menos de 1 peso es 0
       bal[d.k] = b;
     }
+    // Plata «a la deuda que toca»: en el orden de tu plan, hasta dejar cada una en cero. Lo que ya no hace falta en una
+    // deuda pagada pasa a la siguiente; si no queda ninguna, va a tu Fiducuenta (o al fondo de vivienda si venía de tu regla).
+    const payDown = (a, each) => {
+      for (const d of order) {
+        if (a < 1 || bal[d.k] < 1 || rec.bal[ym]?.[d.k] != null) continue; // con saldo del banco, ese saldo manda
+        const u = Math.min(a, bal[d.k]); bal[d.k] -= u; dd[d.k] -= u; pay[d.k] += u; a -= u;
+        if (bal[d.k] < 1) { dd[d.k] -= bal[d.k]; bal[d.k] = 0; }
+        each(d.k, u);
+      }
+      return a;
+    };
+    for (const p of pools) {
+      const n0 = p.b.items.length, got = {};
+      let l = payDown(p.a, (k, u) => { got[k] = u; });
+      if (l >= 1) { const d = DEBTS.find(x => rec.bal[ym]?.[x.k] != null && prev.bal[x.k] >= 1); if (d) { got[d.k] = (got[d.k] || 0) + l; l = 0; } } // ya está en el saldo que escribiste
+      // redondeo: el último renglón lleva lo que falte para cuadrar
+      for (const [k, u] of Object.entries(got)) addItem(p.b, k, u);
+      if (l > 0 && l < 1 && Object.keys(got).length) { p.b.items.at(-1).real += l; p.b.items.at(-1).base += l; } else if (l > 0) { fvd += l; const f = p.b.items.find(i => i.add === "fv"); if (f) { f.real += l; f.base += l; } else addItem(p.b, "fv", l); }
+      p.b.split = { ...p.b.split, deuda: p.a - l, fv: p.b.split.fv + (l >= 1 ? l : 0), to: got };
+      total += p.b.items.length - n0; checked += p.b.items.slice(n0).filter(i => i.done).length;
+    }
+    for (const [k, a] of Object.entries(over)) {
+      const l = payDown(a, (to, u) => { if (u >= 1) moves.push({ from: k, to, a: u, why: "paid" }); });
+      freed += l; if (l >= 1) moves.push({ from: k, to: "fidu", a: l, why: "paid" });
+    }
     // Si quedó deuda que el plan ya daba por pagada, se cubre con lo que iba a la Fiducuenta ese mes.
+    const toFidu = (mo.fidm || 0) + blocks.filter(b => !isNomina(b)).flatMap(b => b.items).filter(isFidu).reduce((s, i) => s + i.real, 0); // aporte del mes + el 20 % del bono
     let cover = 0;
     for (const d of DEBTS) if (planBal[d.k] === 0 && bal[d.k] > 0) {
-      const use = Math.min(bal[d.k], Math.max(0, (mo.fidm || 0) - cover));
+      const use = Math.min(bal[d.k], Math.max(0, toFidu - cover));
       bal[d.k] -= use; dd[d.k] -= use; cover += use;
       if (bal[d.k] < 1) { dd[d.k] -= bal[d.k]; bal[d.k] = 0; }
     }
+    if (cover >= 1) moves.push({ from: "fidu", to: DEBTS.filter(d => planBal[d.k] === 0 && prev.bal[d.k] > 0).map(d => d.k).pop(), a: cover, why: "late" });
     const tot = DEBTS.reduce((s, d) => s + bal[d.k], 0);
 
     // Mutuo, FEBANC, cesantías, SVA, vivienda (historia del plan)
@@ -306,7 +440,6 @@ export function run(plan, rec, opt = {}) {
     fv = mo.fv || 0;
 
     // Fiducuenta e inversión
-    const half = mo.law ? mo.law.N / 2 : 0, T = fundTarget(ym, half, fMonths);
     fd = fd * (1 + rf) + freed - cover;
     let fidu = mo.fidu + fd;
     const eligible = prev.tot < 1 && tot < 1 && prev.fidu >= fundTarget(ym, half, fMonths) && ym >= "2028-03";
@@ -319,10 +452,10 @@ export function run(plan, rec, opt = {}) {
 
     const row = {
       ym, lab: mo.lab, short: mo.short, y: mo.y, m: mo.m, src: "plan", status, blocks, checked, total, recorded,
-      plan: { bal: { ...planBal }, tot: DEBTS.reduce((s, d) => s + planBal[d.k], 0), fidu: mo.fidu, mutuo: planMut, ti: mo.ti, fv },
+      plan: { bal: { ...planBal }, tot: DEBTS.reduce((s, d) => s + planBal[d.k], 0), fidu: mo.fidu, mutuo: planMut, ti: mo.ti, tiX: tiXPlan, fv },
       bal, tot, fidu, mutuo, feb, ces, fv: fv + fvd, sva: sva.reduce((s, x) => s + x.a, 0), svaFree: sva.filter(x => ym >= x.free).reduce((s, x) => s + x.a, 0),
-      recBal: rec.bal[ym] || null, ti: mo.ti + tiDelta, tiDelta, T, half, N: mo.law?.N || 0, fidm: mo.fidm || 0, mutOwn: own,
-      planInvest, invest: realInvest, pay, freed, cover,
+      recBal: rec.bal[ym] || null, ti: mo.ti + tiDelta, tiX: tiXPlan + tiXDelta, tiDelta, T, half, N: mo.law?.N || 0, fidm: mo.fidm || 0, mutOwn: own,
+      planInvest, invest: realInvest, pay, freed, cover, moves, int,
     };
     row.inv = (rows.at(-1)?.inv || 0) + realInvest;
     rows.push(row);
@@ -359,6 +492,7 @@ export function run(plan, rec, opt = {}) {
     ti += tiAdj;
     // deudas que sigan vivas (si el plan se atrasó): primero se pagan con el 20 %
     let budget = mf, cover = 0, over = 0;
+    const int = DEBTS.reduce((s, d) => s + bal[d.k] * rateOf(d, ym), 0);
     for (const d of DEBTS) {
       const nb = bal[d.k] * (1 + rateOf(d, ym)) - pay[d.k];
       if (nb < 0) over += -nb;
@@ -417,7 +551,7 @@ export function run(plan, rec, opt = {}) {
       ym, lab: ym, y, m, src: "proy", status, blocks: [], checked: 0, total: 0, recorded: false, plan: null,
       bal: { ...bal }, tot, fidu: B.fid, mutuo: B.mut, feb: 0, ces: B.ces, fv: B.fv, inv: B.inv,
       sva: sva.reduce((s, x) => s + x.a, 0), svaFree: sva.filter(x => ym >= x.free).reduce((s, x) => s + x.a, 0),
-      ti, tiDelta: tiAdj, T, half, N, fidm: mf, mutOwn: own, planInvest, invest: realInvest, pay, freed: 0, cover,
+      ti, tiDelta: tiAdj, T, half, N, fidm: mf, mutOwn: own, planInvest, invest: realInvest, pay, freed: 0, cover, moves: [], int, tiX: 0,
       ph, ent, sal, ah, apto, libre, rent, cuota: cuo, paused: !!paused,
     });
   }
@@ -436,6 +570,7 @@ function summarize(rows, plan, today) {
   return {
     rows, today, now: nowRow, phase, debtFree, planFree, fundReady, investStart,
     shift: debtFree && planFree ? ymDiff(planFree, debtFree) : 0, // + = más tarde que el plan
+    interest: rows.reduce((s, r) => s + r.int, 0), // intereses que pagas desde dic 2026 (estimado)
     byYM: Object.fromEntries(rows.map(r => [r.ym, r])),
   };
 }
