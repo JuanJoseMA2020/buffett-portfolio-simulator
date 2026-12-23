@@ -1,10 +1,8 @@
 // Componentes compartidos entre vistas.
-import { state, Sim, priceStatus, dayChange, monthlyLocal, ranking, planMonths, monthDate, monthYM, planWithdrawals, nextPurchases, STRATEGIES, offHigh } from "../core/model.js";
+import { state, Sim, priceStatus, dayChange, monthlyLocal, ranking, planMonths, monthDate, monthYM, STRATEGIES, offHigh } from "../core/model.js";
 import { esc, money, usd, pct, num, fmtMonth, fmtDate } from "../lib/format.js";
 import { icon } from "../lib/dom.js";
 import { purchaseBreakdown } from "../lib/finance.js";
-import { store } from "../lib/store.js";
-import { journey } from "../core/journey.js";
 
 export const cur = () => state.plan.currency;
 
@@ -19,15 +17,6 @@ export function liveBar(rows = []) {
 }
 export const M = v => money(v, cur());
 export const every = k => (k === 1 ? "cada mes" : `cada ${k} meses`);
-
-export function alertBox(a) {
-  const ic = { info: "info", warn: "alert", neg: "alert", pos: "check" }[a.kind] || "info";
-  return `<div class="alert ${a.kind}" role="${a.kind === "neg" ? "alert" : "status"}">${icon(ic)}<div>${a.html}</div>${a.id ? `<button type="button" class="x" data-dismiss="${esc(a.id)}" aria-label="Descartar aviso">${icon("x")}</button>` : ""}</div>`;
-}
-export function dismiss(id) {
-  const p = store.prefs(); p.dismissed = [...new Set([...(p.dismissed || []), id])].slice(-200); store.savePrefs(p); state.prefs = p;
-}
-export const isDismissed = id => (state.prefs.dismissed || []).includes(id);
 
 // ------------------------------------------------------------------ desglose de una compra
 /** Calcula lo que pasa con un monto: cambio, depósito, órdenes y comisiones. current: {ticker: valorUSD}. */
@@ -86,7 +75,7 @@ export const BROKER_INFO = {
 };
 export function brokerCards(R, interactive) {
   const p = R.p, fx = p.fx0, rk = ranking(p), active = p.broker.key, w = rk[0].weights;
-  if (!(monthlyLocal() > 0)) return `<div class="empty"><b>Falta tu aporte mensual</b>Defínelo en Plan para comparar las apps.</div>`;
+  if (!(monthlyLocal() > 0)) return `<div class="empty"><b>Falta tu aporte mensual</b>Escríbelo arriba para comparar las apps.</div>`;
   const card = (r, i) => {
     const info = BROKER_INFO[r.key], b = Sim.BROKERS[r.key];
     const better = r.best.every !== state.plan.everyMonths && r.pct - r.best.pct >= 0.002 ? `<p class="note">Con esta app conviene comprar ${every(r.best.every)}: el costo baja a ${pct(r.best.pct, 1)}.</p>` : "";
@@ -116,38 +105,5 @@ export function brokerCards(R, interactive) {
     </details>`;
 }
 
-/** Próximas fechas de compra en texto corto. */
-export const nextDatesText = n => nextPurchases(n).map(d => fmtDate(d)).join(" · ");
-export { planMonths, planWithdrawals };
-
-// ------------------------------------------------------------------ tu plan (piezas que usan varias secciones)
-export const fmtD = iso => new Date(`${iso}T00:00:00`).toLocaleDateString("es-CO", { day: "numeric", month: "short", year: "numeric" });
-export const ymLabel = ym => (ym ? fmtMonth(new Date(`${ym}-15T00:00:00`)) : "—");
-export const COP = v => money(v, "COP");
-/** Millones abreviados: 45,9 M. */
-export const mm = v => `${(v / 1e6).toLocaleString("es-CO", { maximumFractionDigits: 1 })} M`;
-
-/** Ítems del mes que faltan por tachar, con su casilla (la atiende app.js y recalcula todo). */
-export function pendingItems(row, n = 4) {
-  if (!row?.blocks?.length) return "";
-  const list = row.blocks.flatMap(b => b.items.filter(it => !it.done && !it.x && it.real > 0).map(it => ({ b, it }))).slice(0, n);
-  if (!list.length) return `<p class="muted">${icon("check")} Todo lo de ${esc(row.lab.toLowerCase())} está tachado.</p>`;
-  return `<div class="checks">${list.map(({ b, it }) => checkRow(it, b)).join("")}</div>`;
-}
-export const checkRow = (it, b) => `<label class="ck${it.ti ? " me" : ""}${it.x ? " info" : ""}"><input type="checkbox" data-check="${esc(it.key)}" ${it.done ? "checked" : ""}>
-  <span class="lb">${esc(it.l.replace(/\s*\([^()]*\)\s*$/, ""))}${b ? `<small>${esc(b.f)} · ${esc(b.tit === "Nómina" ? "quincena" : b.tit)}</small>` : ""}</span>
-  <span class="am num">${it.delta ? `<s>${COP(it.a)}</s> ` : ""}${COP(it.real)}</span></label>`;
-
-/** Aviso para cuando aún no toca invertir: fase, cuándo empiezas, con cuánto, y lo que toca este mes. */
-export function notYet(where) {
-  const J = journey();
-  if (!J.has || J.investing) return "";
-  const L = J.L, first = L.investStart ? L.byYM[L.investStart] : null;
-  return `<article class="card gate"><div class="card-h"><div><span class="eyebrow">Fase ${J.phase.n} de 3 · ${esc(J.phase.label)}</span><h2>Todavía no toca ${where}</h2>
-      <p>Empiezas en <b>${esc(ymLabel(L.investStart))}</b>${first ? ` con ≈ <b class="num">${COP(first.planInvest || first.invest)}</b> al mes` : ""}: lo que sobre de tu 20 % cuando ya no debas nada y el fondo de emergencias esté completo.</p></div></div>
-    <h3>Lo que toca este mes</h3>${pendingItems(L.now, 3)}
-    <div class="actions"><a class="btn sm" href="#mes">Ver el mes completo</a></div></article>`;
-}
-
 // Versión visible de la app: sirve para saber si el teléfono ya tiene la última.
-export const APP_VERSION = "2026.12.22";
+export const APP_VERSION = "2026.12.23";

@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
 <meta name="referrer" content="no-referrer">
-<meta name="description" content="Compuesto: centro de mando de tu plan financiero: deudas, ahorro e inversión mes a mes.">
+<meta name="description" content="Compuesto: simula invertir como Warren Buffett, con costos e impuestos reales para Colombia, y sigue tu portafolio.">
 <meta name="theme-color" content="#0b3b8c">
-<title>Compuesto · Centro de mando</title>
+<title>Compuesto · Simulador Buffett</title>
 <link rel="stylesheet" href="css/app.css">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
@@ -44,34 +44,22 @@
 <a class="skip" href="#main">Saltar al contenido</a>
 <div class="shell">
   <aside class="side" aria-label="Navegación principal">
-    <a class="brand" href="#mando" aria-label="Compuesto, ir al mando">
+    <a class="brand" href="#simular" aria-label="Compuesto, ir al simulador">
       <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#0b3b8c"/><path d="M7 22c4 0 6-2 8-5s4-7 10-8" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><circle cx="25" cy="9" r="2.4" fill="#3fcf83"/></svg>
-      <span><b>Compuesto</b><small>Centro de mando</small></span>
+      <span><b>Compuesto</b><small>Simulador Buffett</small></span>
     </a>
     <ul class="nav" id="nav">
-      <li><a href="#mando" data-view="mando"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg>Mando</a></li>
-      <li><a href="#mes" data-view="mes"><svg class="ic" aria-hidden="true"><use href="#i-cal"/></svg>Mes a mes</a></li>
-      <li><a href="#deudas" data-view="deudas"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg>Deudas</a></li>
-      <li><a href="#universo" data-view="universo"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Universo</a></li>
-      <li><a href="#vivienda" data-view="vivienda"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg>Vivienda</a></li>
-      <li><a href="#primas" data-view="primas"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>Primas y bono</a></li>
-      <li><a href="#ley2028" data-view="ley2028"><svg class="ic" aria-hidden="true"><use href="#i-cal"/></svg>2028</a></li>
-      <li><a href="#bolsas" data-view="bolsas"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg>Bolsas y tu 20 %</a></li>
-      <li class="nav-sep">Inversión</li>
-      <li><a href="#operar" data-view="operar"><svg class="ic" aria-hidden="true"><use href="#i-trade"/></svg>Comprar y retirar</a></li>
+      <li><a href="#simular" data-view="simular"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Simulador</a></li>
       <li><a href="#portafolio" data-view="portafolio"><svg class="ic" aria-hidden="true"><use href="#i-pie"/></svg>Portafolio</a></li>
-      <li><a href="#plan" data-view="plan"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Proyección</a></li>
+      <li><a href="#operar" data-view="operar"><svg class="ic" aria-hidden="true"><use href="#i-trade"/></svg>Comprar</a></li>
       <li><a href="#berkshire" data-view="berkshire"><svg class="ic" aria-hidden="true"><use href="#i-building"/></svg>Berkshire</a></li>
-      <li class="nav-sep">Herramientas</li>
-      <li><a href="#estres" data-view="estres"><svg class="ic" aria-hidden="true"><use href="#i-pulse"/></svg>Pruebas de estrés</a></li>
-      <li><a href="#bitacora" data-view="bitacora"><svg class="ic" aria-hidden="true"><use href="#i-book"/></svg>Bitácora</a></li>
-      <li><a href="#aprende" data-view="aprende"><svg class="ic" aria-hidden="true"><use href="#i-learn"/></svg>Guía y ayuda</a></li>
+      <li><a href="#ayuda" data-view="ayuda"><svg class="ic" aria-hidden="true"><use href="#i-learn"/></svg>Ayuda</a></li>
     </ul>
     <div class="side-foot" id="data-status">Cargando datos…</div>
   </aside>
 
   <header class="top">
-    <h1 id="page-title">Resumen</h1>
+    <h1 id="page-title">Simulador</h1>
     <div class="top-actions">
       <button type="button" class="iconbtn" id="btn-privacy" aria-pressed="false" title="Ocultar cifras" aria-label="Ocultar cifras en pantalla"><svg class="ic" aria-hidden="true"><use href="#i-eye"/></svg></button>
       <button type="button" class="iconbtn" id="btn-theme" title="Cambiar tema" aria-label="Cambiar entre tema claro y oscuro"><svg class="ic" aria-hidden="true"><use href="#i-sun"/></svg></button>
@@ -79,37 +67,23 @@
   </header>
 
   <main id="main" tabindex="-1">
-    <div class="ticker" id="ticker" aria-label="Cinta de mercado y de tu plan"></div>
-    <nav class="subnav" id="subnav" aria-label="Inversión" hidden>
-      <a href="#operar" data-view="operar">Comprar</a><a href="#portafolio" data-view="portafolio">Portafolio</a><a href="#plan" data-view="plan">Proyección</a><a href="#berkshire" data-view="berkshire">Berkshire</a>
-    </nav>
-    <section class="view" id="v-mando" data-title="Mando" hidden></section>
-    <section class="view" id="v-mes" data-title="Mes a mes" hidden></section>
-    <section class="view" id="v-deudas" data-title="Deudas" hidden></section>
-    <section class="view" id="v-bolsas" data-title="Bolsas y tu 20 %" hidden></section>
+    <div class="ticker" id="ticker" aria-label="Precios del mercado"></div>
+    <section class="view" id="v-simular" data-title="Simulador" hidden></section>
+    <section class="view" id="v-portafolio" data-title="Mi portafolio" hidden></section>
     <section class="view" id="v-operar" data-title="Comprar y retirar" hidden></section>
-    <section class="view" id="v-portafolio" data-title="Portafolio" hidden></section>
-    <section class="view" id="v-plan" data-title="Proyección" hidden></section>
-    <section class="view" id="v-berkshire" data-title="Portafolio Berkshire" hidden></section>
-    <section class="view" id="v-estres" data-title="Pruebas de estrés" hidden></section>
-    <section class="view" id="v-bitacora" data-title="Bitácora" hidden></section>
-    <section class="view" id="v-aprende" data-title="Guía y ayuda" hidden></section>
-    <section class="view" id="v-mas" data-title="Más" hidden></section>
-    <section class="view" id="v-universo" data-title="Universo" hidden></section>
-    <section class="view" id="v-vivienda" data-title="Vivienda" hidden></section>
-    <section class="view" id="v-primas" data-title="Primas y bono" hidden></section>
-    <section class="view" id="v-ley2028" data-title="2028: la ley 50/30/20" hidden></section>
+    <section class="view" id="v-berkshire" data-title="Portafolio de Berkshire" hidden></section>
+    <section class="view" id="v-ayuda" data-title="Ayuda" hidden></section>
   </main>
 
   <nav class="tabbar" aria-label="Navegación">
-    <a href="#mando" data-view="mando"><svg class="ic" aria-hidden="true"><use href="#i-home"/></svg>Mando</a>
-    <a href="#mes" data-view="mes"><svg class="ic" aria-hidden="true"><use href="#i-cal"/></svg>Mes</a>
-    <a href="#deudas" data-view="deudas"><svg class="ic" aria-hidden="true"><use href="#i-shield"/></svg>Deudas</a>
-    <a href="#operar" data-view="invertir"><svg class="ic" aria-hidden="true"><use href="#i-trade"/></svg>Invertir</a>
-    <a href="#mas" data-view="mas"><svg class="ic" aria-hidden="true"><use href="#i-more"/></svg>Más</a>
+    <a href="#simular" data-view="simular"><svg class="ic" aria-hidden="true"><use href="#i-target"/></svg>Simulador</a>
+    <a href="#portafolio" data-view="portafolio"><svg class="ic" aria-hidden="true"><use href="#i-pie"/></svg>Portafolio</a>
+    <a href="#operar" data-view="operar"><svg class="ic" aria-hidden="true"><use href="#i-trade"/></svg>Comprar</a>
+    <a href="#berkshire" data-view="berkshire"><svg class="ic" aria-hidden="true"><use href="#i-building"/></svg>Berkshire</a>
+    <a href="#ayuda" data-view="ayuda"><svg class="ic" aria-hidden="true"><use href="#i-learn"/></svg>Ayuda</a>
   </nav>
 </div>
 <div id="toast" role="status" aria-live="polite" hidden></div>
-<noscript><p class="card">Compuesto necesita JavaScript para calcular tu plan. Tus datos nunca salen de este dispositivo.</p></noscript>
+<noscript><p class="card">Compuesto necesita JavaScript para simular. Tus datos nunca salen de este dispositivo.</p></noscript>
 </body>
 </html>

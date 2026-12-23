@@ -1,6 +1,6 @@
 // Portafolio de Berkshire Hathaway según el último reporte 13F a la SEC.
-import { state, universe, compute, offHigh, nameOf } from "../core/model.js";
-import { esc, usd, pct, spct, fmtLong, parseISO } from "../lib/format.js";
+import { state, universe, compute, nameOf } from "../core/model.js";
+import { esc, usd, pct, fmtLong, parseISO } from "../lib/format.js";
 import { setHTML, icon, $ } from "../lib/dom.js";
 
 const CHANGE = {
@@ -9,18 +9,19 @@ const CHANGE = {
   "NUEVA": () => `<span class="badge info">${icon("plus")} Nueva</span>`,
 };
 const changeBadge = (c, cp) => (CHANGE[c] ? CHANGE[c](cp) : `<span class="badge">Sin cambio</span>`);
-let filter = "all";
+let filter = "all", all = false;
 
 export function mount(el) {
   el.innerHTML = `<article class="card" id="bk-intro"></article>
     <div class="kpis" id="bk-kpis"></div>
-    <article class="card"><div class="card-h"><div><h2>Posiciones</h2><p>Ordenadas por peso. Clases de una misma empresa agrupadas.</p></div>
-      <div class="seg" role="group" aria-label="Filtro"><button type="button" data-f="all" aria-pressed="true">Todas</button><button type="button" data-f="changed" aria-pressed="false">Con cambios</button><button type="button" data-f="mine" aria-pressed="false">En mi plan</button></div></div>
-      <div class="tbl-wrap" id="bk-table"></div>
-      <p class="note">«Creció al año» es el crecimiento anual compuesto del precio con dividendos reinvertidos (10 años, o 5 si no hay más historia). Resultados pasados no garantizan los futuros. «Frente a su máximo» compara el precio con el cierre mensual más alto de 12 meses; no es una señal de compra.</p>
+    <article class="card"><div class="card-h"><div><h2>Posiciones</h2><p>De la más grande a la más pequeña.</p></div>
+      <div class="seg" role="group" aria-label="Filtro"><button type="button" data-f="all" aria-pressed="true">Todas</button><button type="button" data-f="changed" aria-pressed="false">Con cambios</button><button type="button" data-f="mine" aria-pressed="false">En mi simulación</button></div></div>
+      <div class="tbl-wrap" id="bk-table"></div><div class="actions"><button type="button" class="btn sm" id="bk-all"></button></div>
+      <p class="note">«Creció al año»: promedio anual en dólares de los últimos 10 años (o 5), con dividendos. El pasado no garantiza el futuro.</p>
     </article>
     <article class="card" id="bk-exited"></article>`;
   el.addEventListener("click", e => {
+    if (e.target.closest("#bk-all")) { all = !all; renderTable(); return; }
     const b = e.target.closest("[data-f]"); if (!b) return;
     filter = b.dataset.f;
     el.querySelectorAll("[data-f]").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
@@ -31,8 +32,8 @@ export function mount(el) {
 export function render() {
   const d = state.data, f = d.filing, u = universe();
   setHTML("#bk-intro", `<div class="card-h"><div><h2>El legado de Warren Buffett</h2></div><a class="btn sm ghost" href="${esc(f.url)}" target="_blank" rel="noopener noreferrer">${icon("ext")} Reporte en la SEC</a></div>
-    <p>Warren Buffett murió el 1 de diciembre de 2026, a los 96 años. Construyó Berkshire Hathaway durante casi 60 años. Desde enero de 2026 la dirige Greg Abel, el sucesor que él eligió, con su equipo de inversión.</p>
-    <p>Estas son las acciones de EE. UU. que Berkshire reportó a la SEC (formulario 13F) para el trimestre que terminó el <b>${esc(fmtLong(parseISO(f.report_date)))}</b>, publicado el ${esc(fmtLong(parseISO(f.filing_date)))}. Los reportes salen unos 45 días después de cada trimestre, así que muestran decisiones ya tomadas, no en tiempo real.</p>`);
+    <p>Warren Buffett murió el 1 de diciembre de 2026, a los 96 años. Desde enero de 2026 Berkshire la dirige Greg Abel, el sucesor que él eligió.</p>
+    <p>Estas son sus acciones en EE. UU. al <b>${esc(fmtLong(parseISO(f.report_date)))}</b>, según su reporte a la SEC del ${esc(fmtLong(parseISO(f.filing_date)))}. Sale unos 45 días después de cada trimestre.</p>`);
   const changed = u.filter(a => a.change && a.change !== "SIN CAMBIO").length;
   const top5 = u.slice(0, 5).reduce((s, a) => s + a.weight, 0);
   setHTML("#bk-kpis", [
@@ -50,12 +51,14 @@ function renderTable() {
   let u = universe().map((a, i) => ({ ...a, rank: i + 1 }));
   if (filter === "changed") u = u.filter(a => a.change && a.change !== "SIN CAMBIO");
   if (filter === "mine") u = u.filter(a => mine.has(a.ticker));
-  const brkNote = filter === "mine" && mine.has("BRK-B") ? `<p class="muted">Tu plan compra BRK-B: una acción de Berkshire contiene todas estas posiciones y sus negocios propios.</p>` : "";
-  setHTML("#bk-table", u.length ? `<table class="tbl"><thead><tr><th scope="col">#</th><th scope="col">Empresa</th><th scope="col" class="r">Peso</th><th scope="col">Último trimestre</th><th scope="col" class="r">Precio</th><th scope="col" class="r">Creció al año</th><th scope="col" class="r">Dividendo</th><th scope="col" class="r">Frente a su máximo</th></tr></thead>
+  const more = u.length > 10;
+  $("#bk-all").hidden = !more; $("#bk-all").textContent = all ? "Ver solo las 10 primeras" : `Ver las ${u.length}`;
+  if (!all) u = u.slice(0, 10);
+  const brkNote = filter === "mine" && mine.has("BRK-B") ? `<p class="muted">Tu simulación compra BRK-B: una acción de Berkshire contiene todas estas posiciones y sus negocios propios.</p>` : "";
+  setHTML("#bk-table", u.length ? `<table class="tbl"><thead><tr><th scope="col">Empresa</th><th scope="col" class="r">Peso</th><th scope="col" class="r">Creció al año</th></tr></thead>
     <tbody>${u.map(a => {
-      const m = a.market, g = m.cagr_10y ?? m.cagr_5y, oh = offHigh(a.ticker);
-      return `<tr class="${mine.has(a.ticker) ? "mine" : ""}"><td class="num">${a.rank}</td><td><span class="tk">${esc(a.ticker)}</span> ${esc(a.name)}${a.also.length ? ` <small class="muted">+ ${a.also.map(esc).join(", ")}</small>` : ""}</td>
-        <td class="r num">${pct(a.weight, 1)}</td><td>${changeBadge(a.change, a.change_pct)}</td><td class="r num">${usd(m.price)}</td>
-        <td class="r num">${g != null ? `${pct(g, 1)} <small class="muted">${m.cagr_10y != null ? "10 a" : "5 a"}</small>` : "—"}</td><td class="r num">${pct(m.div_yield, 1)}</td><td class="r num">${oh != null ? spct(oh, 0) : "—"}</td></tr>`;
+      const m = a.market, g = m.cagr_10y ?? m.cagr_5y, moved = a.change && a.change !== "SIN CAMBIO";
+      return `<tr class="${mine.has(a.ticker) ? "mine" : ""}"><td>${a.rank}. <b>${esc(a.name)}</b> <small class="muted">${[a.ticker, ...a.also].map(esc).join(", ")}</small>${moved ? `<br>${changeBadge(a.change, a.change_pct)}` : ""}</td>
+        <td class="r num">${pct(a.weight, 1)}</td><td class="r num">${g != null ? pct(g, 1) : "—"}</td></tr>`;
     }).join("")}</tbody></table>` : `${brkNote || `<p class="muted">Sin posiciones para este filtro.</p>`}`);
 }

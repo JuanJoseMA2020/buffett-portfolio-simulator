@@ -1,33 +1,18 @@
-// Compuesto · centro de mando: arranque, enrutador por hash, tema, modo privado y conexión entre secciones.
-import { state, sanitizePlan, invalidate, center, saveRecords, syncInvestPlan, quoteOf, priceOf } from "./core/model.js";
-import { PHASES } from "./core/journey.js";
+// Compuesto · simulador de inversión al estilo Buffett: arranque, enrutador por hash, tema y modo privado.
+import { state, sanitizePlan, invalidate, quoteOf, priceOf } from "./core/model.js";
 import { store, migrate } from "./lib/store.js";
-import { $, $$, toast } from "./lib/dom.js";
+import { $, $$ } from "./lib/dom.js";
 import { destroyAll } from "./lib/charts.js";
 import { esc } from "./lib/format.js";
-import * as mando from "./views/mando.js";
-import * as mes from "./views/mes.js";
-import * as deudas from "./views/deudas.js";
-import * as bolsas from "./views/bolsas.js";
-import * as operar from "./views/operar.js";
+import * as simular from "./views/simular.js";
 import * as portafolio from "./views/portafolio.js";
-import * as plan from "./views/plan.js";
-import * as estres from "./views/estres.js";
+import * as operar from "./views/operar.js";
 import * as berkshire from "./views/berkshire.js";
-import * as bitacora from "./views/bitacora.js";
-import * as aprende from "./views/aprende.js";
-import * as mas from "./views/mas.js";
-import * as universo from "./views/universo.js";
-import * as vivienda from "./views/vivienda.js";
-import * as primas from "./views/primas.js";
-import * as ley2028 from "./views/ley2028.js";
-import { APP_VERSION, mm } from "./views/shared.js";
+import * as ayuda from "./views/ayuda.js";
+import { APP_VERSION } from "./views/shared.js";
 
-const VIEWS = { mando, mes, deudas, bolsas, operar, portafolio, plan, estres, berkshire, bitacora, aprende, mas, universo, vivienda, primas, ley2028 };
-// Pestaña de la barra inferior a la que pertenece cada sección.
-const TAB = { universo: "mas", vivienda: "mas", primas: "mas", ley2028: "mas", bolsas: "mas", estres: "mas", berkshire: "invertir", bitacora: "mas", aprende: "mas", operar: "invertir", portafolio: "invertir", plan: "invertir" };
-const INVEST = ["operar", "portafolio", "plan", "berkshire"];
-const ALIAS = { "2028": "ley2028", apto: "vivienda", resumen: "mando", preparacion: "deudas", inicio: "mando", invertir: "operar" };
+const VIEWS = { simular, portafolio, operar, berkshire, ayuda };
+const ALIAS = { invertir: "operar", aprende: "ayuda" }; // cualquier otro enlace viejo abre el simulador
 const mounted = new Set();
 let current = null;
 
@@ -43,51 +28,25 @@ function applyPrefs() {
 function savePrefs(patch) { state.prefs = { ...state.prefs, ...patch }; store.savePrefs(state.prefs); applyPrefs(); }
 const isDark = () => state.prefs.theme === "dark" || (state.prefs.theme !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
 
-// ---------------------------------------------------------------- cinta superior (mercado + tu plan)
+// ---------------------------------------------------------------- cinta superior (mercado)
 function ticker() {
-  const L = center(), d = state.data, out = [];
+  const d = state.data, out = [];
   const q = t => { const lq = quoteOf(t), p = priceOf(t); if (!p) return null; const prev = lq?.prev; return { p, ch: prev ? p / prev - 1 : null }; };
   for (const t of ["BRK-B", "SPY"]) { const x = q(t); if (x) out.push(`<span class="tk"><b>${t}</b> <span class="num">${x.p.toFixed(2)}</span>${x.ch != null ? ` <span class="num ${x.ch >= 0 ? "pos" : "neg"}">${x.ch >= 0 ? "▲" : "▼"}${Math.abs(x.ch * 100).toFixed(2)}%</span>` : ""}</span>`); }
   const fx = d?.fx?.rates?.COP; if (fx) out.push(`<span class="tk"><b>USD/COP</b> <span class="num">${Math.round(fx).toLocaleString("es-CO")}</span></span>`);
-  if (L) {
-    const n = L.now;
-    out.push(`<span class="tk"><b>FASE</b> <span class="num">${L.phase}/3</span> ${esc(PHASES[L.phase - 1].label)}</span>`);
-    out.push(`<span class="tk"><b>DEUDA</b> <span class="num ${n.tot < 1 ? "pos" : "neg"}">${n.tot < 1 ? "0" : mm(n.tot)}</span></span>`);
-    out.push(`<span class="tk"><b>FIDU</b> <span class="num">${mm(n.fidu)}</span></span>`);
-    if (L.shift) out.push(`<span class="tk"><b>PLAN</b> <span class="num ${L.shift > 0 ? "neg" : "pos"}">${L.shift > 0 ? "+" : "−"}${Math.abs(L.shift)}m</span></span>`);
-  }
   $("#ticker").innerHTML = out.join("");
-}
-
-// ---------------------------------------------------------------- casillas «tachar» en cualquier sección
-function onCheck(e) {
-  const c = e.target.closest("input[data-check]");
-  if (!c) return;
-  const k = c.dataset.check, on = c.checked, y = window.scrollY;
-  const fz = c.dataset.freeze; // monto que el sistema recortó: al tacharlo queda fijo
-  saveRecords(r => {
-    if (on) { r.checks[k] = fz ? 2 : 1; if (fz) r.amt[k] = +fz; }
-    else { if (r.checks[k] === 2) delete r.amt[k]; delete r.checks[k]; }
-  });
-  route();
-  window.scrollTo(0, y);
 }
 
 // ---------------------------------------------------------------- enrutador
 function route() {
   let name = location.hash.slice(1).split("?")[0];
   if (ALIAS[name]) name = ALIAS[name];
-  if (!Object.hasOwn(VIEWS, name)) name = "mando";
+  if (!Object.hasOwn(VIEWS, name)) name = "simular";
   const el = document.getElementById(`v-${name}`);
   if (current !== name) destroyAll();
   $$(".view").forEach(v => { v.hidden = v !== el; });
-  const tab = TAB[name] || name;
-  $$("[data-view]").forEach(a => {
-    const on = a.closest(".tabbar") ? a.dataset.view === tab : a.closest(".subnav") ? a.dataset.view === name : a.dataset.view === name;
-    if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
-  });
+  $$("[data-view]").forEach(a => { if (a.dataset.view === name) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
   $("#page-title").textContent = el.dataset.title;
-  $("#subnav").hidden = !INVEST.includes(name);
   ticker();
   document.title = `${el.dataset.title} · Compuesto`;
   try {
@@ -95,7 +54,7 @@ function route() {
     VIEWS[name].render();
   } catch (err) {
     console.error(err);
-    el.innerHTML = `<div class="alert neg" role="alert"><div>No se pudo mostrar esta sección. Recarga la página; si el problema sigue, descarga un respaldo en Portafolio → Datos.</div></div>`;
+    el.innerHTML = `<div class="alert neg" role="alert"><div>No se pudo mostrar esta sección. Recarga la página; si el problema sigue, descarga un respaldo en Portafolio → Mis datos.</div></div>`;
     mounted.delete(name);
   }
   if (current !== name) { window.scrollTo(0, 0); $("#main").focus({ preventScroll: true }); }
@@ -108,7 +67,7 @@ function dataStatus() {
 }
 
 // ---------------------------------------------------------------- precios intradía
-const LIVE_VIEWS = new Set(["mando", "portafolio"]);
+const LIVE_VIEWS = new Set(["portafolio"]);
 async function loadQuotes() {
   try {
     const r = await fetch(`data/quotes.json?t=${Date.now()}`, { cache: "no-store" });
@@ -128,17 +87,6 @@ function startLivePolling() {
     if (LIVE_VIEWS.has(current) && !typing) route();
   }, 60_000);
   document.addEventListener("visibilitychange", async () => { if (!document.hidden && (await loadQuotes()) && LIVE_VIEWS.has(current)) { invalidate(); route(); } });
-}
-
-// ---------------------------------------------------------------- tu plan (data/plan.json)
-async function loadPlanData() {
-  try {
-    const r = await fetch(`data/plan.json?t=${Date.now()}`, { cache: "no-store" });
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    const d = await r.json();
-    if (!Array.isArray(d?.months) || d.months.length < 2) throw new Error("Plan incompleto");
-    state.planData = d;
-  } catch (err) { console.error(err); }
 }
 
 // Service worker: si hay una versión nueva de la app, se activa y la página se recarga una sola vez.
@@ -171,19 +119,19 @@ async function boot() {
     return;
   }
   await loadQuotes();
-  state.plan = sanitizePlan(store.plan() || {});
+  const saved = store.plan() || {};
+  // Una sola vez: el monto y la fecha que ponía el antiguo plan de deudas vuelven a los valores del simulador.
+  if (!state.prefs.sim) { for (const k of ["monthly", "startMonth", "contribMode", "everyMonths"]) delete saved[k]; savePrefs({ sim: 1 }); }
+  state.plan = sanitizePlan(saved);
   store.savePlan(state.plan);
-  await loadPlanData();
   invalidate();
-  syncInvestPlan();
   dataStatus();
   window.addEventListener("hashchange", route);
-  document.addEventListener("change", onCheck);
   // Si la app está abierta en otra pestaña y cambian los datos, se sincroniza.
   window.addEventListener("storage", e => {
     if (!e.key?.startsWith("cp.")) return;
     state.plan = sanitizePlan(store.plan() || {});
-    invalidate(); syncInvestPlan(); route();
+    invalidate(); route();
   });
   route();
   startLivePolling();

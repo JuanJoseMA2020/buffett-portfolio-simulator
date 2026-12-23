@@ -3,25 +3,22 @@
 Aplicación web para invertir a largo plazo en el portafolio de Berkshire Hathaway desde Colombia, con costos e impuestos reales. Sitio estático en GitHub Pages; los datos de mercado se actualizan solos cada día hábil.
 
 ## Funciones
-- **Resumen:** valor del portafolio, proyección con rango probable (Monte Carlo), próxima compra con su costo y avisos (nuevo 13F, compra pendiente, concentración, datos desactualizados).
-- **Operar → Comprar:** desglose en cascada de cada compra (cambio de moneda, depósito, comisión), punto de equilibrio, costo de entrar y salir, órdenes sugeridas y registro con los valores reales.
-- **Operar → Retirar:** cuánto vender para recibir un monto limpio, con lotes FIFO, ganancia ocasional (≥ 2 años) vs. renta ordinaria (< 2 años) y costos de salida.
-- **Portafolio:** TIR (anualizada solo con ≥ 1 año), ganancia separada en efecto acciones y efecto dólar, comparación contra el S&P 500 con los mismos flujos, caída máxima, desvío de pesos, movimientos, resumen para la declaración y respaldo JSON/CSV.
-- **Plan:** aporte fijo o % del ingreso, estrategia, selector de app con puntaje de afinidad, frecuencia, meta, retiros planeados y proyección año a año con todos los costos.
-- **Deudas y punto de partida:** plan en 4 pasos (fondo inicial, deudas caras por avalancha o bola de nieve, fondo completo, invertir), conversión de tasas (E.A., M.V., N.A.M.V.) y fecha de inicio.
-- **Pruebas de estrés, Portafolio Berkshire, Bitácora y Guía.**
+- **Simulador (inicio):** cuánto pones al mes, por cuántos años y qué compras (BRK-B, top 5, top 10 o todo). Resultado después de costos e impuestos, con rango probable (Monte Carlo). Plegado: costos y año por año, comparador de apps, meta, retiros planeados y ajustes avanzados.
+- **Portafolio:** valor en vivo, TIR, efecto acciones y efecto dólar, comparación con el S&P 500, movimientos, resumen para la declaración y respaldo.
+- **Comprar y retirar:** órdenes sugeridas, costos y registro; retiro con lotes FIFO e impuestos.
+- **Berkshire:** posiciones del último 13F. **Ayuda:** costos, impuestos, glosario y preguntas.
 
 ## Arquitectura
 - `index.html` + `css/app.css` (sistema de diseño, temas claro y oscuro).
 - `js/app.js`: arranque y enrutador por hash. `js/views/*`: una vista por sección.
 - `js/core/model.js`: estado y cálculos derivados. `js/sim.js`: motor de simulación.
-- `js/lib/finance.js`: funciones puras (XIRR, lotes FIFO, valoración, retiros, plan de deudas). `store.js`: almacenamiento local validado.
+- `js/lib/finance.js`: funciones puras (XIRR, lotes FIFO, valoración, retiros). `store.js`: almacenamiento local validado.
 - Pruebas: `npm test` (node:test, sin dependencias). El workflow no publica si fallan.
 
 ## Seguridad y privacidad
 - Sin cuentas, sin servidores propios, sin rastreadores ni CDN: todo el código se sirve desde el mismo origen.
 - Política de seguridad de contenido estricta (`default-src 'none'`, sin scripts ni estilos en línea), `referrer: no-referrer`.
-- Los datos del usuario (plan, movimientos, deudas, notas) viven solo en `localStorage` de su navegador; todo lo importado se valida contra un esquema.
+- Los datos del usuario (simulación y movimientos) viven solo en `localStorage` de su navegador; todo lo importado se valida contra un esquema.
 - Nunca pide credenciales de bróker ni de banco. No hay datos personales en el código.
 - Acciones de GitHub fijadas por SHA y actualizadas con Dependabot; secretos solo como GitHub Secrets.
 - CSV exportado protegido contra inyección de fórmulas.

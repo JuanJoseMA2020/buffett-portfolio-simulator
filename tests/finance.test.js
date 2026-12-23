@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { toEA, xirr, buildLots, valuation, cashFlows, performance, replicate, withdrawalTicket, debtPlan, monthlyRate, purchaseBreakdown, maxDrawdown } from "../js/lib/finance.js";
+import { xirr, buildLots, valuation, cashFlows, performance, replicate, withdrawalTicket, purchaseBreakdown, maxDrawdown } from "../js/lib/finance.js";
 
 const close = (a, b, tol = 1e-6) => assert.ok(Math.abs(a - b) <= tol, `${a} ≉ ${b}`);
 
@@ -65,40 +65,7 @@ test("desglose de compra: costo y punto de equilibrio", () => {
   close(b.costUsd, 1.2); close(b.investedUsd, 98.8); close(b.breakeven, 1.2 / 98.8);
 });
 
-test("plan de deudas: avalancha paga primero la tasa más alta y luego habilita invertir", () => {
-  const p = debtPlan({ debts: [
-    { id: "a", name: "Tarjeta", balance: 2_000_000, rate: 0.30, minPay: 100_000 },
-    { id: "b", name: "Libre inversión", balance: 3_000_000, rate: 0.20, minPay: 150_000 },
-    { id: "c", name: "Vivienda", balance: 50_000_000, rate: 0.10, minPay: 500_000 },
-  ], budget: 1_200_000, expenses: 1_000_000, savings: 0, fundMonths: 3, threshold: 0.12, method: "avalanche" });
-  assert.equal(p.ok, true);
-  const a = p.debts.find(d => d.id === "a"), b = p.debts.find(d => d.id === "b");
-  assert.ok(a.paidAt < b.paidAt);
-  assert.ok(p.steps.starterAt < p.steps.highPaidAt && p.steps.highPaidAt <= p.steps.fundAt && p.steps.fundAt <= p.steps.investAt);
-  assert.equal(p.investable, 1_200_000 - 500_000, "la deuda barata sigue con su cuota");
-  const snow = debtPlan({ debts: [
-    { id: "a", balance: 2_000_000, rate: 0.30, minPay: 100_000 }, { id: "b", balance: 3_000_000, rate: 0.20, minPay: 150_000 },
-  ], budget: 800_000, expenses: 0, savings: 0, method: "snowball" });
-  const aval = debtPlan({ debts: [
-    { id: "a", balance: 2_000_000, rate: 0.30, minPay: 100_000 }, { id: "b", balance: 3_000_000, rate: 0.20, minPay: 150_000 },
-  ], budget: 800_000, expenses: 0, savings: 0, method: "avalanche" });
-  assert.ok(aval.interestTotal <= snow.interestTotal + 1);
-});
-test("plan de deudas: presupuesto menor a las cuotas mínimas", () => {
-  const p = debtPlan({ debts: [{ id: "a", balance: 1e6, rate: 0.3, minPay: 200_000 }], budget: 100_000 });
-  assert.equal(p.ok, false); assert.equal(p.budgetShort, 100_000);
-});
-test("tasa mensual equivalente", () => close(Math.pow(1 + monthlyRate(0.268), 12) - 1, 0.268));
 test("caída máxima", () => close(maxDrawdown([100, 120, 90, 130]), -0.25));
-test("conversión de tasas: 2,1003 % mensual ≈ 28,3 % E.A.; 10 % N.A. ≈ 10,47 % E.A.", () => {
-  close(toEA(0.021003, "mv"), 0.2833, 5e-4); close(toEA(0.10, "nam"), 0.10471, 5e-5); close(toEA(0.2, "ea"), 0.2);
-});
-test("plan de deudas: un ingreso extra adelanta la fecha", () => {
-  const d = [{ id: "a", balance: 5e6, rate: 0.3, minPay: 200_000 }];
-  const sin = debtPlan({ debts: d, budget: 400_000 }), con = debtPlan({ debts: d, budget: 400_000, extras: [{ m: 3, amount: 3e6 }] });
-  assert.ok(con.steps.highPaidAt < sin.steps.highPaidAt);
-});
-
 test("retiro: comisión de venta y 4x1000 reducen lo recibido y el boleto sigue cuadrando", () => {
   const txs = [{ id: "a", date: "2020-01-01", type: "buy", ticker: "X", shares: 10, price: 100, fee: 0, fx: 4000 }];
   const lots = buildLots(txs, 4000), val = valuation(lots, () => 150, 4000);

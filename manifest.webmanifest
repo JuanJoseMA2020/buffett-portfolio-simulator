@@ -1,9 +1,9 @@
 {
-  "name": "Compuesto · Inversión de largo plazo",
+  "name": "Compuesto · Simulador Buffett",
   "short_name": "Compuesto",
-  "description": "Plan de inversión de largo plazo en el portafolio de Berkshire Hathaway, con costos e impuestos reales para Colombia.",
+  "description": "Simula invertir a largo plazo como Warren Buffett, con costos e impuestos reales para Colombia.",
   "lang": "es-CO",
-  "start_url": "./#resumen",
+  "start_url": "./#simular",
   "scope": "./",
   "display": "standalone",
   "background_color": "#0b1220",

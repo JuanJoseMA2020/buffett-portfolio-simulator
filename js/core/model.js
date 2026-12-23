@@ -2,20 +2,14 @@
 import { store } from "../lib/store.js";
 import { buildLots, valuation, cashFlows, performance, replicate, monthlyHistory, maxDrawdown } from "../lib/finance.js";
 import { todayISO, ymOf } from "../lib/format.js";
-import { run as runLedger, investSchedule } from "./ledger.js";
 
 const Sim = globalThis.Sim;
 export { Sim };
 
 const nextMonth = () => { const d = new Date(); d.setMonth(d.getMonth() + 1, 1); return ymOf(d); };
-// Primera compra recomendada tras revisar el plan de deudas del dueño (sin deudas en feb-2028 y fondo de
-// emergencia de 3 meses completo en jun-2028). Si esa fecha ya pasó, se usa el mes siguiente.
-const RECOMMENDED_START = "2028-07";
-const defaultStart = () => (nextMonth() > RECOMMENDED_START ? nextMonth() : RECOMMENDED_START);
-
 export const DEFAULT_PLAN = Object.freeze({
   currency: "COP", contribMode: "fixed", monthly: 120000, income: 0, savingsPct: 10, years: 8, initial: 0, goal: 0, goalName: "",
-  strategy: "brk", everyMonths: 1, payday: 15, startMonth: defaultStart(), broker: "auto",
+  strategy: "brk", everyMonths: 1, payday: 15, startMonth: nextMonth(), broker: "auto",
   incomeGrowth: 0, inflation: 5, devaluation: 3, fx0: null, alpha: 50, anchor: 8,
   wireFee: 0, fxSpread: 1, depositPct: 0, depositMin: 0, commPct: 0.2, minFee: 0, perOrder: 0, withdrawFee: 0, sellCommPct: 0.2, gmfPct: 0,
   withholding: 30, cgt: 15, incomeRate: 19, rebalance: false, withdrawals: [],
@@ -23,61 +17,13 @@ export const DEFAULT_PLAN = Object.freeze({
 export const NUMERIC = ["monthly", "income", "savingsPct", "years", "initial", "goal", "everyMonths", "payday", "incomeGrowth", "inflation", "devaluation", "fx0", "alpha", "anchor", "wireFee", "fxSpread", "depositPct", "depositMin", "commPct", "minFee", "perOrder", "withdrawFee", "sellCommPct", "gmfPct", "withholding", "cgt", "incomeRate"];
 const BROKER_KEYS = ["auto", "trii", "xtb", "hapi", "ibkr", "custom"];
 export const STRATEGIES = {
-  brk: { name: "Berkshire Hathaway (BRK-B)", short: "BRK-B", desc: "Una sola acción que contiene todo el portafolio y los negocios propios de Berkshire. Sin dividendos: no pierdes el 30 % de retención. Una sola comisión." },
-  top5: { name: "Las 5 posiciones principales", short: "Top 5", desc: "Las 5 acciones más grandes del portafolio de Berkshire, en su misma proporción. Más comisiones y dividendos con retención del 30 %." },
-  top10: { name: "Las 10 posiciones principales", short: "Top 10", desc: "Más diversificado. Conviene con aportes de varios cientos de dólares." },
-  all: { name: "Portafolio completo", short: "Completo", desc: "Réplica de todas las posiciones. Muchas órdenes pequeñas: solo para montos grandes." },
+  brk: { brief: "La empresa de Buffett. Una sola acción. Lo mejor con montos pequeños.", name: "Berkshire Hathaway (BRK-B)", short: "BRK-B", desc: "Una sola acción que contiene todo el portafolio y los negocios propios de Berkshire. Sin dividendos: no pierdes el 30 % de retención. Una sola comisión." },
+  top5: { brief: "Las 5 acciones más grandes de su portafolio.", name: "Las 5 posiciones principales", short: "Top 5", desc: "Las 5 acciones más grandes del portafolio de Berkshire, en su misma proporción. Más comisiones y dividendos con retención del 30 %." },
+  top10: { brief: "Más repartido. Mejor con montos medianos.", name: "Las 10 posiciones principales", short: "Top 10", desc: "Más diversificado. Conviene con aportes de varios cientos de dólares." },
+  all: { brief: "Todas sus acciones. Solo para montos grandes.", name: "Portafolio completo", short: "Completo", desc: "Réplica de todas las posiciones. Muchas órdenes pequeñas: solo para montos grandes." },
 };
 
-export const state = { data: null, quotes: null, plan: null, planData: null, prefs: store.prefs(), rev: 0 };
-
-// ------------------------------------------------------------------ centro: tu plan real (deudas, ahorro, inversión)
-let lcache = { rev: -1, L: null };
-/** Compras registradas por mes, en pesos (para que el plan sepa cuánto invertiste de verdad). */
-function investedByMonth() {
-  const out = {}, fx = state.data?.fx?.rates?.COP || 4000;
-  for (const t of store.tx()) if (t.type === "buy") { const ym = t.date.slice(0, 7); out[ym] = (out[ym] || 0) + (t.shares * t.price + t.fee) * (t.fx || fx); }
-  return out;
-}
-/** Resultado del motor del plan (en caché por versión). null si el plan no cargó. */
-export function center() {
-  if (!state.planData) return null;
-  if (lcache.rev === state.rev && lcache.L) return lcache.L;
-  lcache = { rev: state.rev, L: runLedger(state.planData, store.ledger(), { today: ymOf(new Date()), invested: investedByMonth() }) };
-  return lcache.L;
-}
-/** El mismo motor con otro escenario o fecha de entrega (para probar «¿y si sale peor?»). No cambia nada guardado. */
-let scache = {};
-export function centerWith(o = {}) {
-  if (!state.planData) return null;
-  const k = `${state.rev}|${o.scenario || "b"}|${o.entrega || ""}|${o.pause ?? ""}|${o.share ?? ""}`;
-  if (scache.k === k) return scache.L;
-  const rec = store.ledger();
-  if (o.pause != null) rec.params.pause = o.pause;
-  if (o.share != null) rec.params.investShare = o.share;
-  scache = { k, L: runLedger(state.planData, rec, { today: ymOf(new Date()), invested: investedByMonth(), scenario: o.scenario, entrega: o.entrega }) };
-  return scache.L;
-}
-/** El motor con tus registros cambiados por `mut`, sin guardar nada: para comparar opciones antes de elegir. */
-let wcache = { rev: -1, m: new Map() };
-export function whatIf(key, mut) {
-  if (!state.planData) return null;
-  if (wcache.rev !== state.rev) wcache = { rev: state.rev, m: new Map() };
-  if (!wcache.m.has(key)) { const rec = store.ledger(); mut(rec); wcache.m.set(key, runLedger(state.planData, rec, { today: ymOf(new Date()), invested: investedByMonth() })); }
-  return wcache.m.get(key);
-}
-/** Guarda cambios en tus registros del plan y recalcula todo. */
-export function saveRecords(mut) { const r = store.ledger(); mut(r); store.saveLedger(r); state.rev++; syncInvestPlan(); }
-/** El plan de inversión (fecha de inicio y aporte) sale del motor: lo que sobra del 20 %. */
-export function syncInvestPlan() {
-  const L = center(); if (!L || !state.plan) return;
-  const start = L.investStart || state.plan.startMonth;
-  const first = L.byYM[start]?.planInvest || L.byYM[start]?.invest || state.plan.monthly;
-  if (state.plan.startMonth !== start || state.plan.monthly !== Math.round(first) || state.plan.contribMode !== "fixed" || state.plan.everyMonths !== 1) {
-    state.plan = { ...state.plan, startMonth: start, monthly: Math.round(first), contribMode: "fixed", everyMonths: 1 };
-    store.savePlan(state.plan); state.rev++;
-  }
-}
+export const state = { data: null, quotes: null, plan: null, prefs: store.prefs(), rev: 0 };
 
 // ------------------------------------------------------------------ plan
 export function sanitizePlan(o) {
@@ -91,7 +37,7 @@ export function sanitizePlan(o) {
   if (!BROKER_KEYS.includes(out.broker)) out.broker = "auto";
   if (!["fixed", "pct"].includes(out.contribMode)) out.contribMode = "fixed";
   if (![1, 3, 6].includes(+out.everyMonths)) out.everyMonths = 1;
-  if (!/^\d{4}-\d{2}$/.test(out.startMonth)) out.startMonth = defaultStart();
+  if (!/^\d{4}-\d{2}$/.test(out.startMonth)) out.startMonth = nextMonth();
   out.years = Math.min(30, Math.max(1, Math.round(out.years)));
   out.payday = Math.min(31, Math.max(1, Math.round(out.payday)));
   out.savingsPct = Math.min(90, out.savingsPct);
@@ -108,7 +54,7 @@ export const rateFor = cur => (cur === "USD" ? 1 : (state.data?.fx?.rates?.[cur]
 export const fxNow = () => (state.plan.currency === "USD" ? 1 : (state.plan.fx0 || rateFor(state.plan.currency)));
 
 // meses del plan: 1 = mes de la primera compra
-const startYM = () => (state.plan.startMonth || defaultStart()).split("-").map(Number);
+const startYM = () => (state.plan.startMonth || nextMonth()).split("-").map(Number);
 export const planMonths = () => Math.round(state.plan.years * 12);
 export function planMonth(ym) { const [sy, sm] = startYM(), [y, m] = String(ym).split("-").map(Number); return (y - sy) * 12 + (m - sm) + 1; }
 export function monthDate(t) { const [sy, sm] = startYM(); return new Date(sy, sm - 1 + t - 1, 15); }
@@ -117,20 +63,6 @@ export function planWithdrawals() {
   return state.plan.withdrawals.filter(w => w.d && w.a > 0).map(w => ({ id: w.id, t: planMonth(w.d), net: w.a, n: w.n }))
     .filter(w => w.t >= 1 && w.t <= planMonths()).sort((a, b) => a.t - b.t);
 }
-
-/** Fechas de compra programadas (el día después del pago) entre dos fechas. */
-export function scheduledDates(from, to, limit = 1200) {
-  const [y, m] = startYM(), k = Math.max(1, state.plan.everyMonths | 0), out = [];
-  for (let i = 0; i < limit; i++) {
-    const mm = m - 1 + i * k, last = new Date(y, mm + 1, 0).getDate();
-    const d = new Date(y, mm, Math.min(state.plan.payday || 1, last - 1) + 1);
-    if (to && d > to) break;
-    if (!from || d >= from) out.push(d);
-    if (!to && out.length >= limit) break;
-  }
-  return out;
-}
-export function nextPurchases(n) { const now = new Date(); now.setHours(0, 0, 0, 0); return scheduledDates(now, null, 600).slice(0, n); }
 
 // ------------------------------------------------------------------ datos de mercado
 export const NAMES = { AAPL: "Apple", AXP: "American Express", KO: "Coca-Cola", GOOGL: "Alphabet", GOOG: "Alphabet", BAC: "Bank of America", CVX: "Chevron", OXY: "Occidental Petroleum", MCO: "Moody's", CB: "Chubb", KHC: "Kraft Heinz", DVA: "DaVita", SIRI: "SiriusXM", LEN: "Lennar", "LEN-B": "Lennar", KR: "Kroger", VRSN: "VeriSign", NYT: "The New York Times", NUE: "Nucor", COF: "Capital One", ALLY: "Ally Financial", DHI: "D.R. Horton", NVR: "NVR", LPX: "Louisiana-Pacific", JEF: "Jefferies", LLYVK: "Liberty Live", LLYVA: "Liberty Live", "BRK-B": "Berkshire Hathaway", V: "Visa", MA: "Mastercard", AMZN: "Amazon", UNH: "UnitedHealth", DPZ: "Domino's Pizza", POOL: "Pool Corp", STZ: "Constellation Brands", SPY: "S&P 500 (SPY)" };
@@ -214,9 +146,6 @@ export function simParams() {
     alpha: P.alpha / 100, anchor: P.anchor / 100, withholding: P.withholding / 100, cgt: P.cgt / 100,
     rebalance: !!P.rebalance, withdrawals: planWithdrawals(),
   };
-  // Aportes mes a mes desde el motor del plan (varían: pausas para completar el fondo, aumentos de sueldo).
-  const L = center();
-  if (L && P.currency === "COP") base.contribs = investSchedule(L, P.startMonth, Math.round(P.years * 12));
   const b = activeBroker(base);
   for (const k of Sim.COST_KEYS) base[k] = b[k] || 0;
   if (isUsd) base.fxSpread = 0;
@@ -258,21 +187,6 @@ export function portfolio() {
   const dd = history.length ? maxDrawdown(history.map(h => h.value / (h.invested || 1))) : 0;
   const fees = lots.txs.reduce((s, t) => s + t.fee, 0);
   return { tx: lots.txs, lots, val, perfLocal, perfUsd, bench, history, dd, fees, fx, today };
-}
-
-/** Disciplina: compras programadas que ya vencieron vs. compras registradas. */
-export function discipline(txs) {
-  const now = new Date(); now.setHours(0, 0, 0, 0);
-  const [sy, sm] = startYM();
-  const due = scheduledDates(new Date(sy, sm - 1, 1), now);
-  const buyDates = [...new Set(txs.filter(t => t.type === "buy").map(t => t.date))].map(d => new Date(`${d}T00:00:00`));
-  const DAY = 864e5;
-  const matched = due.map(d => buyDates.some(b => b >= new Date(d - 20 * DAY) && b <= new Date(+d + 30 * DAY)));
-  const lastDue = due.at(-1), grace = !!lastDue && (now - lastDue) / DAY <= 10 && !matched.at(-1);
-  let streak = 0;
-  for (let i = matched.length - 1 - (grace ? 1 : 0); i >= 0 && matched[i]; i--) streak++;
-  const missed = matched.filter((x, i) => !x && !(grace && i === matched.length - 1)).length;
-  return { due, matched, grace, streak, missed };
 }
 
 /** Precio actual frente al máximo de 12 meses (cierres mensuales). Solo informativo. */

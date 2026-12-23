@@ -6,19 +6,22 @@ import { setHTML, kpi, icon, $, $$, toast, download } from "../lib/dom.js";
 import { lineChart, chartTable } from "../lib/charts.js";
 import { buildLots, valuation } from "../lib/finance.js";
 import { store, uid, sanitizeTx } from "../lib/store.js";
-import { M, cur, liveBar, notYet } from "./shared.js";
+import { M, cur, liveBar } from "./shared.js";
 
 let showTable = false;
 
 export function mount(el) {
-  el.innerHTML = `<div id="pf-gate"></div><div id="pf-live"></div>
-    <div class="kpis" id="pf-kpis"></div>
-    <div class="grid g2"><article class="card" id="pf-source"></article><article class="card" id="pf-bench"></article></div>
-    <article class="card"><div class="card-h"><div><h2>Evolución</h2><p>Valor de tu portafolio frente a lo invertido y a la misma plata en el S&P 500, en dólares, con cierres mensuales.</p></div><button type="button" class="btn sm ghost" id="pf-tbl">Ver tabla</button></div>
-      <div class="chart"><canvas id="ch-hist" aria-label="Evolución del portafolio"></canvas></div><div class="chart-tbl" id="pf-hist-tbl" hidden></div><div id="pf-hist-empty"></div></article>
-    <article class="card"><div class="card-h"><h2>Posiciones</h2><span class="badge" id="pf-npos"></span></div><div id="pf-pos"></div></article>
-    <article class="card"><div class="card-h"><h2>Movimientos</h2><div class="actions"><button type="button" class="btn sm" id="pf-csv">${icon("down")} CSV</button></div></div>
-      <details class="adv"><summary>Agregar movimiento manual</summary>
+  el.innerHTML = `<article class="card" id="pf-empty" hidden><div class="empty"><b>Todavía no tienes acciones</b>Cuando compres en tu app, guárdalo aquí y verás cuánto vale en vivo.
+        <div class="actions"><a class="btn primary" href="#operar">Hacer mi primera compra</a><a class="btn" href="#simular">Seguir simulando</a></div></div></article>
+    <div id="pf-live"></div>
+    <div class="kpis" data-has id="pf-kpis"></div>
+    <article class="card" data-has><div class="card-h"><h2>Mis acciones</h2><span class="badge" id="pf-npos"></span></div><div id="pf-pos"></div></article>
+    <article class="card" id="pf-evo"><div class="card-h"><div><h2>Evolución</h2><p>En dólares, con cierres mensuales.</p></div><button type="button" class="btn sm ghost" id="pf-tbl">Ver tabla</button></div>
+      <div class="chart"><canvas id="ch-hist" aria-label="Evolución del portafolio"></canvas></div><div class="chart-tbl" id="pf-hist-tbl" hidden></div></article>
+    <details class="card adv" data-has><summary>¿De dónde viene mi ganancia?</summary><div id="pf-source"></div></details>
+    <details class="card adv" data-has><summary>¿Le gano al S&P 500?</summary><div id="pf-bench"></div></details>
+    <details class="card adv" data-tx><summary>Movimientos</summary><div class="actions"><button type="button" class="btn sm" id="pf-csv">${icon("down")} CSV</button></div><div id="pf-tx"></div></details>
+    <details class="card adv"><summary>Agregar una compra o venta a mano</summary>
         <form id="pf-form" class="form" novalidate>
           <label class="field">Tipo<select name="type"><option value="buy">Compra</option><option value="sell">Venta</option></select></label>
           <label class="field">Fecha<input name="date" type="date" required></label>
@@ -28,17 +31,15 @@ export function mount(el) {
           <label class="field">Comisión (US$)<input name="fee" type="number" step="any" min="0" value="0"></label>
           <label class="field">Dólar de ese día (${esc(cur())} por US$)<input name="fx" type="number" step="any" min="0"></label>
           <div class="field"><span>&nbsp;</span><button class="btn primary" type="submit">${icon("plus")} Agregar</button></div>
-        </form><datalist id="pf-tickers"></datalist>
-      </details>
-      <div id="pf-tx"></div></article>
-    <article class="card"><div class="card-h"><div><h2>Para tu declaración de renta</h2><p>Saldo a 31 de diciembre (patrimonio) y ventas del año (ganancias). Revísalo con tu contador.</p></div>
-      <div class="actions"><label class="field">Año<select id="tax-year"></select></label><label class="field">TRM a 31-dic<input id="tax-trm" type="number" step="any" min="0"></label><button type="button" class="btn sm" id="tax-csv">${icon("down")} CSV</button></div></div>
-      <div id="pf-tax"></div></article>
-    <article class="card"><h2>Tus datos</h2>
-      <p class="muted">Todo se guarda solo en este dispositivo (almacenamiento local del navegador). No hay servidor ni cuentas. Haz un respaldo de vez en cuando.</p>
+        </form><datalist id="pf-tickers"></datalist></details>
+    <details class="card adv" data-tx><summary>Para mi declaración de renta</summary><p class="muted">Saldo a 31 de diciembre y ventas del año. Revísalo con tu contador.</p>
+      <div class="form"><label class="field">Año<select id="tax-year"></select></label><label class="field">TRM a 31-dic<input id="tax-trm" type="number" step="any" min="0"></label></div>
+      <div id="pf-tax"></div><div class="actions"><button type="button" class="btn sm" id="tax-csv">${icon("down")} CSV</button></div></details>
+    <details class="card adv"><summary>Mis datos: respaldo y borrado</summary>
+      <p class="muted">Todo se guarda solo en este dispositivo. Haz un respaldo de vez en cuando.</p>
       <div class="actions"><button type="button" class="btn" id="pf-export">${icon("down")} Descargar respaldo</button>
         <label class="btn">${icon("up")} Restaurar respaldo<input type="file" id="pf-import" accept="application/json,.json" hidden></label>
-        <button type="button" class="btn danger" id="pf-wipe">${icon("x")} Borrar todos mis datos</button></div></article>`;
+        <button type="button" class="btn danger" id="pf-wipe">${icon("x")} Borrar todos mis datos</button></div></details>`;
 
   el.addEventListener("click", e => {
     if (e.target.closest("#pf-tbl")) { showTable = !showTable; e.target.closest("#pf-tbl").textContent = showTable ? "Ver gráfico" : "Ver tabla"; render(); }
@@ -48,7 +49,7 @@ export function mount(el) {
     if (e.target.closest("#tax-csv")) taxCsv();
     if (e.target.closest("#pf-export")) download(`compuesto-respaldo-${todayISO()}.json`, JSON.stringify(store.exportAll(), null, 2), "application/json");
     if (e.target.closest("#pf-wipe")) {
-      const ok = prompt("Esto borra tu plan, movimientos, bitácora y deudas de este dispositivo. Escribe BORRAR para confirmar.");
+      const ok = prompt("Esto borra tu simulación, tus movimientos y los registros del plan anterior de este dispositivo. Escribe BORRAR para confirmar.");
       if (ok === "BORRAR") { store.wipe(); location.reload(); }
     }
   });
@@ -81,19 +82,20 @@ export function render() {
   const pf = portfolio(), v = pf.val, fx = pf.fx;
   const has = v.rows.length > 0;
   const pl = pf.perfLocal, pu = pf.perfUsd;
-  setHTML("#pf-gate", has ? "" : notYet("tener acciones").replace("Abajo puedes ver cómo será, como simulación.", "Aquí verás tus acciones desde tu primera compra."));
+  $("#pf-empty").hidden = has;
+  $$("#v-portafolio [data-has]").forEach(n => { n.hidden = !has; });
+  $$("#v-portafolio [data-tx]").forEach(n => { n.hidden = !pf.tx.length; });
   setHTML("#pf-live", has ? liveBar(v.rows) : "");
   setHTML("#pf-kpis", [
     kpi("Valor hoy", M(v.valueLocal), usd(v.valueUsd), "hero"),
-    kpi("Costo de lo que tienes", M(v.costLocal), `${pf.tx.length} movimientos · comisiones ${usd(pf.fees)}`),
+    kpi("Costo de lo que tienes", M(v.costLocal), `${pf.tx.length} ${pf.tx.length === 1 ? "movimiento" : "movimientos"} · comisiones ${usd(pf.fees)}`),
     kpi(pl?.annualized ? "TIR anual en pesos" : "Rentabilidad acumulada", `<span class="${tone(pl?.rate)}">${has || pf.tx.length ? spct(pl?.rate) : "—"}</span>`, pl ? (pl.annualized ? "considera fechas y montos de cada aporte" : "se anualiza al cumplir un año") : "sin movimientos"),
   ].join(""));
 
   // origen de la ganancia
   const g = v.unrealizedLocal, se = v.stockEffect, fe = v.fxEffect;
   const tot = Math.abs(se) + Math.abs(fe) || 1;
-  setHTML("#pf-source", `<h2>¿De dónde viene tu resultado?</h2>
-    ${has ? `<p class="muted">Tu resultado en pesos tiene dos motores: lo que hicieron las acciones y lo que hizo el dólar.</p>
+  setHTML("#pf-source", `${has ? `<p class="muted">Tu resultado en pesos tiene dos motores: lo que hicieron las acciones y lo que hizo el dólar.</p>
     <div class="rows">
       <div class="row"><span>Por las acciones<small>variación del precio en dólares</small></span><span class="v num ${tone(se)}">${signed(se, cur())}</span></div>
       <div class="meter"><i data-w="${Math.abs(se) / tot * 100}"></i></div>
@@ -103,12 +105,11 @@ export function render() {
       ${v.realizedLocal ? `<div class="row"><span>Resultado ya realizado (ventas)</span><span class="v num ${tone(v.realizedLocal)}">${signed(v.realizedLocal, cur())}</span></div>` : ""}
     </div>
     <p class="note">Rentabilidad en dólares: <b class="num">${spct(pu?.rate)}</b> · en pesos: <b class="num">${spct(pl?.rate)}</b>${pl?.annualized ? " (anual)" : " (acumulada)"}. Si el dólar baja, tu resultado en pesos baja aunque las acciones suban.</p>`
-    : `<div class="empty"><b>Sin posiciones</b>Registra tu primera compra en <a href="#operar">Operar</a>.</div>`}`);
+    : `<div class="empty"><b>Sin posiciones</b>Registra tu primera compra en <a href="#operar">Comprar</a>.</div>`}`);
 
   // comparación con el índice
   const bench = pf.bench, diff = bench != null ? v.valueUsd - bench : null;
-  setHTML("#pf-bench", `<h2>¿Le ganas al S&P 500?</h2>
-    ${bench != null && has ? `<p class="muted">Si cada peso que invertiste hubiera ido, el mismo día, a un fondo del S&P 500 (SPY):</p>
+  setHTML("#pf-bench", `${bench != null && has ? `<p class="muted">Si cada peso que invertiste hubiera ido, el mismo día, a un fondo del S&P 500 (SPY):</p>
     <div class="rows">
       <div class="row"><span>Tu portafolio</span><span class="v num">${usd(v.valueUsd)}</span></div>
       <div class="row"><span>Mismos aportes en el S&P 500</span><span class="v num">${usd(bench)}</span></div>
@@ -119,9 +120,9 @@ export function render() {
 
   // evolución
   const h = pf.history;
+  $("#pf-evo").hidden = h.length < 2; // aparece desde el segundo mes
   $("#pf-hist-tbl").hidden = !showTable || h.length < 2;
   $("#ch-hist").parentElement.hidden = showTable || h.length < 2;
-  setHTML("#pf-hist-empty", h.length < 2 ? `<div class="empty">La gráfica aparece desde el segundo mes con movimientos.</div>` : "");
   if (h.length >= 2) {
     const labels = h.map(x => x.month);
     const cols = [{ label: "Tu portafolio", data: h.map(x => x.value), color: "s1" }, { label: "Invertido", data: h.map(x => x.invested), color: "s2", dash: true }, { label: "S&P 500 con tus aportes", data: h.map(x => x.bench), color: "s3" }];
@@ -143,7 +144,7 @@ export function render() {
         <td class="r num">${pct(r.weight)} / ${pct(t)}${Math.abs(drift) > 0.05 ? ` <span class="badge warn" title="Más de 5 puntos de diferencia con tu objetivo">${drift > 0 ? "sobre" : "bajo"}peso</span>` : ""}</td></tr>`;
     }).join("")}</tbody>
     <tfoot><tr><td colspan="5">Total</td><td class="r num">${M(v.valueLocal)}</td><td class="r num ${tone(g)}">${signed(g, cur())}</td><td></td></tr></tfoot></table></div>
-    <p class="note">Buena práctica: rebalancea con tus nuevas compras cuando una posición se aleja más de 5 puntos de su objetivo. La pantalla Operar ya reparte cada compra para acercarte a tu mezcla.</p>`
+    <p class="note">Buena práctica: rebalancea con tus nuevas compras cuando una posición se aleja más de 5 puntos de su objetivo. «Comprar» ya reparte cada compra para acercarte a tu mezcla.</p>`
     : `<div class="empty"><b>Sin posiciones</b>Tus compras registradas aparecerán aquí con su costo, valor y resultado.</div>`);
 
   // movimientos
